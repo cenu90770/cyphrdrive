@@ -144,6 +144,13 @@ export default function App() {
           adminToken={adminToken}
           onNavigateToBooking={() => setActiveTab('booking')}
           onNavigateToTracking={() => setActiveTab('tracking')}
+          onNavigateToSettings={() => setActiveTab('settings')}
+          onLogout={() => {
+            if (confirm('Are you sure you want to sign out?')) {
+              setAdminToken(null);
+              window.location.reload();
+            }
+          }}
         />
 
         <main className="p-8 ml-16 flex-1">
