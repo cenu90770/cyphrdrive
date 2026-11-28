@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Bell, User, ChevronRight } from 'lucide-react';
 import { NotificationsDropdown, AppNotification } from './NotificationsDropdown';
+import { UserMenuDropdown, UserProfile } from './UserMenuDropdown';
 import { apiRequest } from '../lib/api';
 
 interface HeaderProps {
@@ -8,6 +9,8 @@ interface HeaderProps {
   adminToken?: string | null;
   onNavigateToBooking?: () => void;
   onNavigateToTracking?: () => void;
+  onNavigateToSettings?: () => void;
+  onLogout?: () => void;
 }
 
 export const AdminHeader: React.FC<HeaderProps> = ({
@@ -15,13 +18,28 @@ export const AdminHeader: React.FC<HeaderProps> = ({
   adminToken,
   onNavigateToBooking,
   onNavigateToTracking,
+  onNavigateToSettings,
+  onLogout,
 }) => {
   const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
+  const [userMenuOpen, setUserMenuOpen] = useState<boolean>(false);
+  const [hoveredBtn, setHoveredBtn] = useState<'notifications' | 'user' | null>(null);
+
   const [unreadCount, setUnreadCount] = useState<number>(4);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  
+  // Default User State matching Wireframe Page 5 & Database Seed
+  const [userProfile] = useState<UserProfile>({
+    name: 'Marcus Lindner',
+    email: 'fleet.admin@cyphrdrive.io',
+    role: 'FLEET_ADMIN',
+    branchName: 'Tunis-Carthage Airport Hub',
+    branchCode: 'TUN-AIRPORT',
+  });
 
-  // 1. Fetch Live Notifications from Backend
+  const headerRef = useRef<HTMLDivElement>(null);
+
+  // Fetch Live Notifications from Backend
   const fetchNotifications = async () => {
     if (!adminToken) return;
     try {
@@ -33,7 +51,6 @@ export const AdminHeader: React.FC<HeaderProps> = ({
 
       if (data && Array.isArray(data.notifications)) {
         setNotifications(data.notifications);
-        // Compute unread count either from backend property or directly from array items
         const computedCount = data.notifications.filter((n) => !n.read).length;
         setUnreadCount(typeof data.unreadCount === 'number' ? data.unreadCount : computedCount);
       }
@@ -48,18 +65,19 @@ export const AdminHeader: React.FC<HeaderProps> = ({
     return () => clearInterval(interval);
   }, [adminToken]);
 
-  // Click outside to close dropdown
+  // Click outside to close both dropdowns
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
         setDropdownOpen(false);
+        setUserMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Mark single notification as read
+  // Notification read actions
   const handleMarkAsRead = async (id: string) => {
     try {
       await apiRequest(`/admin/notifications/${id}/read`, { method: 'PUT' }, adminToken || undefined);
@@ -68,7 +86,6 @@ export const AdminHeader: React.FC<HeaderProps> = ({
     setUnreadCount((c) => Math.max(0, c - 1));
   };
 
-  // Mark all notifications as read
   const handleMarkAllAsRead = async () => {
     try {
       await apiRequest('/admin/notifications/mark-all-read', { method: 'PUT' }, adminToken || undefined);
@@ -77,7 +94,6 @@ export const AdminHeader: React.FC<HeaderProps> = ({
     setUnreadCount(0);
   };
 
-  // Display badge count: uses unreadCount or dynamically calculates from unread notifications
   const effectiveUnread = unreadCount > 0 ? unreadCount : notifications.filter((n) => !n.read).length;
 
   return (
@@ -94,20 +110,28 @@ export const AdminHeader: React.FC<HeaderProps> = ({
         ))}
       </div>
 
-      {/* Right Controls */}
-      <div className="flex items-center space-x-3 relative" ref={dropdownRef}>
-        {/* Relative Wrapper for Bell and Red Badge (Guarantees NO button clipping) */}
-        <div className="relative inline-flex items-center justify-center">
+      {/* Right Toolbar Controls */}
+      <div className="flex items-center space-x-3 relative" ref={headerRef}>
+        
+        {/* 1. NOTIFICATIONS BELL */}
+        <div 
+          className="relative inline-flex items-center justify-center"
+          onMouseEnter={() => setHoveredBtn('notifications')}
+          onMouseLeave={() => setHoveredBtn(null)}
+        >
           <button
             type="button"
-            onClick={() => setDropdownOpen(!dropdownOpen)}
+            onClick={() => {
+              setDropdownOpen(!dropdownOpen);
+              setUserMenuOpen(false);
+            }}
             className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:bg-slate-100 transition"
-            title="Notifications"
+            aria-label="Notifications"
           >
             <Bell className="w-5 h-5 text-slate-700" />
           </button>
 
-          {/* Red Counter Badge - Positioned on the wrapper, NOT inside the <button> */}
+          {/* Red Counter Badge */}
           {effectiveUnread > 0 && (
             <span
               style={{ backgroundColor: '#dc2626', color: '#ffffff' }}
@@ -117,7 +141,14 @@ export const AdminHeader: React.FC<HeaderProps> = ({
             </span>
           )}
 
-          {/* Interactive Notifications Drawer */}
+          {/* Dark Hover Tooltip (Wireframe Page 6) */}
+          {hoveredBtn === 'notifications' && !dropdownOpen && (
+            <div className="absolute right-0 top-12 z-50 px-2.5 py-1 bg-slate-900 text-white text-xs font-semibold rounded-lg shadow-lg whitespace-nowrap animate-in fade-in duration-100">
+              Notifications
+            </div>
+          )}
+
+          {/* Notifications Drawer */}
           {dropdownOpen && (
             <NotificationsDropdown
               notifications={notifications}
@@ -137,13 +168,48 @@ export const AdminHeader: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* User Profile Button */}
-        <button 
-          className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:bg-slate-100 transition"
-          title="Fleet Administrator"
+        {/* 2. USER PROFILE MENU BUTTON */}
+        <div 
+          className="relative inline-flex items-center justify-center"
+          onMouseEnter={() => setHoveredBtn('user')}
+          onMouseLeave={() => setHoveredBtn(null)}
         >
-          <User className="w-5 h-5 text-slate-700" />
-        </button>
+          <button 
+            type="button"
+            onClick={() => {
+              setUserMenuOpen(!userMenuOpen);
+              setDropdownOpen(false);
+            }}
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:bg-slate-100 transition"
+            aria-label="User Menu"
+          >
+            <User className="w-5 h-5 text-slate-700" />
+          </button>
+
+          {/* Dark Hover Tooltip (Wireframe Page 5) */}
+          {hoveredBtn === 'user' && !userMenuOpen && (
+            <div className="absolute right-0 top-12 z-50 px-2.5 py-1 bg-slate-900 text-white text-xs font-semibold rounded-lg shadow-lg whitespace-nowrap animate-in fade-in duration-100">
+              User Menu
+            </div>
+          )}
+
+          {/* User Menu Dropdown */}
+          {userMenuOpen && (
+            <UserMenuDropdown
+              user={userProfile}
+              onClose={() => setUserMenuOpen(false)}
+              onNavigateToSettings={() => {
+                setUserMenuOpen(false);
+                onNavigateToSettings?.();
+              }}
+              onLogout={() => {
+                setUserMenuOpen(false);
+                onLogout?.();
+              }}
+            />
+          )}
+        </div>
+
       </div>
     </header>
   );
