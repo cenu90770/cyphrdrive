@@ -12,10 +12,18 @@ import { CarTrackingMap } from './components/CarTrackingMap';
 import { DashboardOverview } from './components/DashboardOverview';
 import { AnalyticsReports } from './components/AnalyticsReports';
 import { BranchSettingsView } from './components/BranchSettingsView';
+import { LoginPage } from './components/LoginPage';
+import { FleetVehicle } from '@cyphrdrive/contracts';
 import { apiRequest } from './lib/api';
-import { FleetVehicle, VehicleStatus } from '@cyphrdrive/contracts';
+
+const TOKEN_STORAGE_KEY = 'cyphrdrive_admin_token';
 
 export default function App() {
+  // Session State (persisted in localStorage)
+  const [adminToken, setAdminToken] = useState<string | null>(() => {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  });
+
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('grid');
   const [selectedVehicle, setSelectedVehicle] = useState<FleetVehicle | null>(null);
@@ -25,8 +33,7 @@ export default function App() {
 
   // Live Data States
   const [vehicles, setVehicles] = useState<FleetVehicle[]>([]);
-  const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Filters state
@@ -34,26 +41,20 @@ export default function App() {
   const [dateFrom, setDateFrom] = useState('20.07.2026');
   const [dateTo, setDateTo] = useState('28.07.2026');
 
-  // Authenticate Fleet Admin on mount
-  useEffect(() => {
-    async function loginFleetAdmin() {
-      try {
-        const auth = await apiRequest<{ accessToken: string }>('/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({
-            email: 'fleet.admin@cyphrdrive.io',
-            password: 'Password123!',
-          }),
-        });
-        setAdminToken(auth.accessToken);
-      } catch (err: any) {
-        setErrorMessage(`Authentication Error: ${err.message}`);
-        setLoading(false);
-      }
-    }
+  // Handle successful login
+  const handleLoginSuccess = (token: string) => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    setAdminToken(token);
+    setActiveTab('dashboard');
+  };
 
-    loginFleetAdmin();
-  }, []);
+  // Handle logout
+  const handleLogout = () => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setAdminToken(null);
+    setSelectedVehicle(null);
+    setBookingVehicle(null);
+  };
 
   // Fetch live fleet data
   const fetchFleetVehicles = useCallback(async () => {
@@ -67,11 +68,11 @@ export default function App() {
         {},
         adminToken
       );
-      
+
       const mappedVehicles: FleetVehicle[] = data.vehicles.map((v, index) => ({
         id: v.id,
         displayId: v.specs?.displayId || v.id.replace(/-/g, '').slice(-6).toUpperCase(),
-        ref: v.specs?.vehicleRef || `CD-${String(index + 1).padStart(3, '0')}`,
+        ref: v.specs?.vehicleRef || `SB${String(index + 2).padStart(3, '0')}`,
         brand: v.brand,
         model: v.model,
         transmission: v.transmission,
@@ -80,7 +81,6 @@ export default function App() {
         firstReg: v.specs?.firstReg || v.firstReg,
         mileage: v.specs?.mileage || v.mileage,
         nextMaint: v.specs?.nextMaint || v.specs?.nextMaintenance || '01.12.2027',
-        // Preserve exact CSV status: picked-up, booked, available, service, issue
         status: (v.specs?.csvStatus || v.status) as any,
         ratePerDay: v.ratePerDay,
         image: v.image || undefined,
@@ -92,7 +92,11 @@ export default function App() {
 
       setVehicles(mappedVehicles);
     } catch (err: any) {
-      setErrorMessage(`Failed to load fleet: ${err.message}`);
+      if (err.message.includes('token') || err.message.includes('denied')) {
+        handleLogout();
+      } else {
+        setErrorMessage(`Failed to load fleet: ${err.message}`);
+      }
     } finally {
       setLoading(false);
     }
@@ -121,9 +125,16 @@ export default function App() {
       if (selectedVehicle) return ['Fleet', 'Vehicle Details'];
       return ['Fleet', 'Overview'];
     }
-    return [String(activeTab).charAt(0).toUpperCase() + String(activeTab).slice(1)];
+    const tabLabel = String(activeTab);
+    return [tabLabel.charAt(0).toUpperCase() + tabLabel.slice(1)];
   };
 
+  // 1. IF NOT LOGGED IN: Render Login Page
+  if (!adminToken) {
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+  }
+
+  // 2. IF LOGGED IN: Render Full Fleet Admin Workspace
   return (
     <div className="min-h-screen bg-slate-50 flex">
       {/* 1. Left Sidebar Navigation */}
@@ -145,12 +156,7 @@ export default function App() {
           onNavigateToBooking={() => setActiveTab('booking')}
           onNavigateToTracking={() => setActiveTab('tracking')}
           onNavigateToSettings={() => setActiveTab('settings')}
-          onLogout={() => {
-            if (confirm('Are you sure you want to sign out?')) {
-              setAdminToken(null);
-              window.location.reload();
-            }
-          }}
+          onLogout={handleLogout}
         />
 
         <main className="p-8 ml-16 flex-1">
@@ -160,8 +166,8 @@ export default function App() {
             </div>
           )}
 
-          {/* VIEW 1: DASHBOARD OVERVIEW */}
-          {activeTab === 'dashboard' && adminToken && (
+          {/* VIEW: DASHBOARD OVERVIEW */}
+          {activeTab === 'dashboard' && (
             <DashboardOverview
               adminToken={adminToken}
               onNavigateToFleet={() => {
@@ -183,17 +189,7 @@ export default function App() {
             />
           )}
 
-          {/* VIEW 2: ANALYTICS & REPORTS (FR-10.1) */}
-          {activeTab === 'analytics' && adminToken && (
-            <AnalyticsReports adminToken={adminToken} />
-          )}
-
-          {/* VIEW 3: CAR TRACKING (LEAFLET LIVE MAP) */}
-          {activeTab === 'tracking' && adminToken && (
-            <CarTrackingMap adminToken={adminToken} />
-          )}
-
-          {/* VIEW 4: FLEET OVERVIEW */}
+          {/* VIEW: FLEET OVERVIEW */}
           {activeTab === 'fleet' && !selectedVehicle && !isOnboarding && !bookingVehicle && (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -259,8 +255,8 @@ export default function App() {
             </div>
           )}
 
-          {/* VIEW 5: BOOKINGS LIST & RETURN MANAGEMENT */}
-          {activeTab === 'booking' && !bookingVehicle && adminToken && (
+          {/* VIEW: BOOKINGS MANAGEMENT */}
+          {activeTab === 'booking' && !bookingVehicle && (
             <BookingManagement
               adminToken={adminToken}
               onNewBookingClick={() => {
@@ -270,8 +266,8 @@ export default function App() {
             />
           )}
 
-          {/* VIEW 6: 4-STEP BOOKING WIZARD */}
-          {bookingVehicle && adminToken && (
+          {/* VIEW: 4-STEP BOOKING WIZARD */}
+          {bookingVehicle && (
             <AdminBookingWizard
               vehicle={bookingVehicle}
               adminToken={adminToken}
@@ -284,8 +280,8 @@ export default function App() {
             />
           )}
 
-          {/* VIEW 7: ONBOARDING WIZARD */}
-          {activeTab === 'fleet' && isOnboarding && adminToken && (
+          {/* VIEW: ONBOARDING WIZARD */}
+          {activeTab === 'fleet' && isOnboarding && (
             <VehicleOnboardingWizard
               adminToken={adminToken}
               onCancel={() => setIsOnboarding(false)}
@@ -296,7 +292,7 @@ export default function App() {
             />
           )}
 
-          {/* VIEW 8: VEHICLE DETAILS */}
+          {/* VIEW: VEHICLE DETAILS */}
           {activeTab === 'fleet' && selectedVehicle && !isOnboarding && !bookingVehicle && (
             <VehicleDetailsView 
               vehicle={selectedVehicle} 
@@ -304,11 +300,20 @@ export default function App() {
             />
           )}
 
-          {/* VIEW 9: SETTINGS & BRANCH CONFIGURATION */}
-          {activeTab === 'settings' && adminToken && (
-            <BranchSettingsView adminToken={adminToken} />
+          {/* VIEW: CAR TRACKING (LEAFLET LIVE MAP) */}
+          {activeTab === 'tracking' && (
+            <CarTrackingMap adminToken={adminToken} />
           )}
 
+          {/* VIEW: ANALYTICS & REPORTS */}
+          {activeTab === 'analytics' && (
+            <AnalyticsReports adminToken={adminToken} />
+          )}
+
+          {/* VIEW: SETTINGS & BRANCH CONFIGURATION */}
+          {activeTab === 'settings' && (
+            <BranchSettingsView adminToken={adminToken} />
+          )}
         </main>
       </div>
     </div>
