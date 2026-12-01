@@ -83,11 +83,12 @@ INSERT INTO fleet_admin_branches (user_id, branch_id)
 VALUES ('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
 
 -- 4. Insert Vehicles
-INSERT INTO vehicles (id, branch_id, vin, license_plate, make, model, year, category, transmission, fuel_type, seating_capacity, status, base_daily_rate, specs)
+INSERT INTO vehicles (id, branch_id, reference, vin, license_plate, make, model, year, category, transmission, fuel_type, seating_capacity, status, base_daily_rate, specs)
 VALUES
 (
     'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
     'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    'BM101',
     'WBA3A5C50DF123456',
     'B-CD-101E',
     'BMW',
@@ -104,6 +105,7 @@ VALUES
 (
     'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02',
     'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    'AQ202',
     'WAUZZZF28MA098765',
     'B-CD-202X',
     'Audi',
@@ -120,6 +122,7 @@ VALUES
 (
     'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a03',
     'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12',
+    'VG303',
     'WVWZZZCDZPW554433',
     'B-CD-303C',
     'Volkswagen',
