@@ -4,7 +4,7 @@ import {
   Search, 
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
-import { FleetVehicle } from '../data/fleetData';
+import { FleetVehicle } from '@cyphrdrive/contracts';
 
 interface BookingWizardProps {
   vehicle: FleetVehicle;
