@@ -89,6 +89,7 @@ CREATE TABLE vehicles (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX idx_vehicles_reference ON vehicles(reference);
 CREATE INDEX idx_vehicles_branch_status ON vehicles(branch_id, status);
 CREATE INDEX idx_vehicles_category ON vehicles(category);
 CREATE INDEX idx_vehicles_price ON vehicles(base_daily_rate);
