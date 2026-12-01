@@ -25,9 +25,9 @@ export class AdminController {
       const query = `
         SELECT 
           v.id,
+          v.reference AS ref, -- Native column
           -- Native PostgreSQL string functions (REPLACE and LEFT)
           COALESCE(v.specs->>'displayId', UPPER(LEFT(REPLACE(v.id::text, '-', ''), 6))) AS "displayId",
-          COALESCE(v.specs->>'vehicleRef', LEFT(v.vin, 6)) AS ref,
           v.vin,
           v.license_plate,
           v.make AS brand,
@@ -127,17 +127,24 @@ export class AdminController {
         vin ||
         `VIN${Math.random().toString(36).substring(2, 12).toUpperCase()}99`;
 
+      // Auto-generate reference if not provided
+      const finalReference =
+        specs.vehicleRef ||
+        (await AdminController.generateNextRef(brand, model));
+      specs.vehicleRef = finalReference;
+
       const insertQuery = `
         INSERT INTO vehicles (
-          branch_id, vin, license_plate, make, model, year, category,
+          branch_id, reference, vin, license_plate, make, model, year, category, 
           transmission, fuel_type, base_daily_rate, specs, photos, status
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'AVAILABLE' 
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'AVAILABLE'
         ) RETURNING *;
       `;
 
       const result = await pool.query(insertQuery, [
         targetBranchId,
+        finalReference, // Persisted as dedicated column
         finalVin,
         licensePlate,
         brand,
@@ -155,7 +162,7 @@ export class AdminController {
         photos.length > 0
           ? photos
           : [
-              "https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=600&q=80",
+              "https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&w=600&q=80",
             ],
       ]);
 
@@ -1208,15 +1215,14 @@ export class AdminController {
   ): Promise<string> {
     const brandLetter = (brand || "C").trim()[0].toUpperCase();
     const modelLetter = (model || "D").trim()[0].toUpperCase();
-    const prefix = `${brandLetter}${modelLetter}`;
+    const prefix = `${brandLetter}${modelLetter}`; // e.g. KP, SB, MZ
 
-    // Query highest existing reference with this prefix
+    // Query native `reference` column
     const result = await pool.query(
-      `
-      SELECT specs->>'vehicleRef' as ref
-      FROM vehicles
-      WHERE specs->>'vehicleRef' LIKE $1
-      ORDER BY specs->>'vehicleRef' DESC;`,
+      `SELECT reference as ref 
+       FROM vehicles 
+       WHERE reference LIKE $1 
+       ORDER BY reference DESC;`,
       [`${prefix}%`],
     );
 
