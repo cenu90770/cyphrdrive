@@ -1198,4 +1198,61 @@ export class AdminController {
       res.status(500).json({ error: err.message });
     }
   }
+
+  /**
+   * Helper: Calculates the next sequential vehicle reference (e.g. KP005, SB051)
+   */
+  public static async generateNextRef(
+    brand: string,
+    model: string,
+  ): Promise<string> {
+    const brandLetter = (brand || "C").trim()[0].toUpperCase();
+    const modelLetter = (model || "D").trim()[0].toUpperCase();
+    const prefix = `${brandLetter}${modelLetter}`;
+
+    // Query highest existing reference with this prefix
+    const result = await pool.query(
+      `
+      SELECT specs->>'vehicleRef' as ref
+      FROM vehicles
+      WHERE specs->>'vehicleRef' LIKE $1
+      ORDER BY specs->>'vehicleRef' DESC;`,
+      [`${prefix}%`],
+    );
+
+    let maxNum = 0;
+    const regex = new RegExp(`^${prefix}(\\d+)$`, "i");
+
+    for (const row of result.rows) {
+      if (row.ref) {
+        const match = row.ref.match(regex);
+        if (match && match[1]) {
+          const num = parseInt(match[1], 10);
+          if (num > maxNum) maxNum = num;
+        }
+      }
+    }
+
+    const nextNum = maxNum + 1;
+    return `${prefix}${String(nextNum).padStart(3, "0")}`;
+  }
+
+  /**
+   * GET /api/v1/admin/fleet/generate-ref?brand=Kia&model=Picanto
+   */
+  public static async getNextVehicleRef(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { brand = "", model = "" } = req.query;
+      const ref = await AdminController.generateNextRef(
+        brand.toString(),
+        model.toString(),
+      );
+      res.status(200).json({ ref });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
 }
