@@ -294,16 +294,24 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     }
   };
 
-  // 3. Fetch Specifications when Model is Selected
+  // 3. Fetch car specifications and auto-generated reference when Model is Selected
   const handleModelSelect = async (selectedModel: string) => {
     if (!formData.brand || !selectedModel) return;
 
     setFetchingSpecs(true);
-    setAutofillNotice('Retrieving live OEM specifications...');
+    setAutofillNotice('Retrieving live OEM specifications & generating vehicle reference...');
 
     try {
+      // 1. Fetch live specifications
       const specs = await apiRequest<any>(
         `/admin/catalog/specs?make=${encodeURIComponent(formData.brand)}&model=${encodeURIComponent(selectedModel)}`,
+        {},
+        adminToken
+      );
+
+      // 2. Fetch platform auto-generated sequential reference (e.g. KP005)
+      const refRes = await apiRequest<{ ref: string }>(
+        `/admin/fleet/generate-ref?brand=${encodeURIComponent(formData.brand)}&model=${encodeURIComponent(selectedModel)}`,
         {},
         adminToken
       );
@@ -311,6 +319,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
       setFormData((prev) => ({
         ...prev,
         model: selectedModel,
+        vehicleRef: refRes.ref, // Platform-generated reference code
         type: specs.type,
         transmission: specs.transmission,
         fuel: specs.fuel,
@@ -336,12 +345,11 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
         delete updated.transmission;
         delete updated.fuel;
         delete updated.power;
-        delete updated.doorCount;
-        delete updated.seats;
+        delete updated.vehicleRef;
         return updated;
       });
 
-      setAutofillNotice(`Live OEM specifications retrieved for ${formData.brand} ${selectedModel}`);
+      setAutofillNotice(`Auto-assigned Ref ${refRes.ref} & OEM specifications for ${formData.brand} ${selectedModel}`);
       setTimeout(() => setAutofillNotice(null), 4000);
     } catch (err: any) {
       console.error('Failed to fetch specs:', err);
@@ -772,18 +780,21 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                       {errors.mileage && <p className="text-[10px] text-red-500 mt-1 font-semibold">{errors.mileage}</p>}
                     </div>
                   </div>
-
-                  {/* Vehicle Ref */}
+                  
+                  {/* Platform-Generated Vehicle Reference */}
                   <div className="grid grid-cols-3 items-center gap-2">
-                    <label className="text-slate-600 font-medium">Vehicule Ref. <span className="text-red-500">*</span></label>
-                    <div className="col-span-2">
-                      <input
-                        placeholder="e.g. KP002"
-                        className={`w-full border rounded-lg p-2 font-medium font-mono ${errors.vehicleRef ? 'border-red-500 bg-red-50/30' : 'border-slate-200 text-slate-800'}`}
-                        value={formData.vehicleRef}
-                        onChange={(e) => setFormData({ ...formData, vehicleRef: e.target.value })}
-                      />
-                      {errors.vehicleRef && <p className="text-[10px] text-red-500 mt-1 font-semibold">{errors.vehicleRef}</p>}
+                    <label className="text-slate-600 font-medium">Vehicule Ref.</label>
+                    <div className="col-span-2 flex items-center space-x-2">
+                      <div className="flex-1 flex items-center justify-between border border-slate-200 bg-slate-50/80 rounded-lg p-2 font-mono font-bold text-slate-900 select-all">
+                      <span className={formData.vehicleRef ? 'text-blue-700' : 'text-slate-400 font-normal'}>
+                        {formData.vehicleRef || 'Generated upon brand/model selection'}
+                      </span>
+                      {formData.vehicleRef && (
+                        <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-[9px] font-black rounded-md uppercase tracking-wide">
+                          Auto-Generated
+                        </span>
+                      )}
+                      </div>
                     </div>
                   </div>
 
