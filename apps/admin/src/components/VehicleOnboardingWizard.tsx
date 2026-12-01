@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Check, 
   Upload, 
@@ -7,6 +7,7 @@ import {
   Car, 
   ArrowLeft, 
   ChevronUp, 
+  ChevronDown, 
   Info, 
   Settings2, 
   Zap, 
@@ -16,10 +17,159 @@ import {
   Users, 
   Briefcase,
   Sparkles,
-  Loader2
+  Loader2,
+  Search,
+  X
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
+// ---------------------------------------------------------------------------
+// REUSABLE SEARCHABLE LOOKUP COMBOBOX COMPONENT
+// ---------------------------------------------------------------------------
+interface SearchableLookupProps {
+  label: string;
+  placeholder: string;
+  value: string;
+  options: string[];
+  disabled?: boolean;
+  loading?: boolean;
+  error?: string;
+  required?: boolean;
+  onSelect: (selected: string) => void;
+}
+
+const SearchableLookup: React.FC<SearchableLookupProps> = ({
+  label,
+  placeholder,
+  value,
+  options,
+  disabled = false,
+  loading = false,
+  error,
+  required = false,
+  onSelect,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Close on outside click
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+        setQuery('');
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  const filteredOptions = options.filter((opt) =>
+    opt.toLowerCase().includes(query.toLowerCase())
+  );
+
+  const handleOpen = () => {
+    if (disabled || loading) return;
+    setIsOpen(!isOpen);
+    if (!isOpen) {
+      setTimeout(() => inputRef.current?.focus(), 50);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-3 items-center gap-2 relative" ref={containerRef}>
+      <label className="text-slate-600 font-medium">
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
+
+      <div className="col-span-2 relative">
+        {/* Trigger Button */}
+        <div
+          onClick={handleOpen}
+          className={`w-full border rounded-lg p-2 font-medium flex items-center justify-between cursor-pointer transition select-none ${
+            disabled ? 'bg-slate-50 text-slate-400 cursor-not-allowed border-slate-200' :
+            error ? 'border-red-500 bg-red-50/20 text-slate-800' :
+            isOpen ? 'border-blue-600 ring-2 ring-blue-100 bg-white' :
+            'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
+          }`}
+        >
+          <span className={value ? 'font-bold text-slate-900' : 'text-slate-400'}>
+            {loading ? 'Loading from API...' : value || placeholder}
+          </span>
+          <div className="flex items-center space-x-1">
+            {loading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+            ) : (
+              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-blue-600' : ''}`} />
+            )}
+          </div>
+        </div>
+
+        {/* Floating Searchable Dropdown Panel */}
+        {isOpen && (
+          <div className="absolute top-11 left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-100">
+            {/* Search Filter Header */}
+            <div className="p-2 border-b border-slate-100 bg-slate-50 flex items-center">
+              <Search className="w-3.5 h-3.5 text-slate-400 mr-2 flex-shrink-0" />
+              <input
+                ref={inputRef}
+                type="text"
+                placeholder={`Search ${label.toLowerCase()}...`}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400"
+              />
+              {query && (
+                <button onClick={() => setQuery('')} className="text-slate-400 hover:text-slate-600">
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Options List */}
+            <div className="max-h-52 overflow-y-auto divide-y divide-slate-50 text-xs">
+              {filteredOptions.length === 0 ? (
+                <div className="p-3 text-center text-slate-400 text-[11px]">
+                  No matching {label.toLowerCase()} found
+                </div>
+              ) : (
+                filteredOptions.map((opt) => {
+                  const isSelected = opt.toLowerCase() === value.toLowerCase();
+                  return (
+                    <div
+                      key={opt}
+                      onClick={() => {
+                        onSelect(opt);
+                        setIsOpen(false);
+                        setQuery('');
+                      }}
+                      className={`p-2.5 flex items-center justify-between cursor-pointer transition ${
+                        isSelected
+                          ? 'bg-blue-50 font-bold text-blue-700'
+                          : 'hover:bg-slate-50 text-slate-800'
+                      }`}
+                    >
+                      <span>{opt}</span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-blue-600 stroke-[3]" />}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {error && <p className="text-[10px] text-red-500 mt-1 font-semibold">{error}</p>}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// MAIN VEHICLE ONBOARDING WIZARD COMPONENT
+// ---------------------------------------------------------------------------
 interface OnboardingProps {
   adminToken: string;
   onCancel: () => void;
@@ -106,7 +256,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     '5. Rental information',
   ];
 
-  // 1. Fetch Live Makes from Backend API on mount
+  // 1. Fetch Live Brands / Makes on Mount
   useEffect(() => {
     async function loadMakes() {
       try {
@@ -119,8 +269,8 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     loadMakes();
   }, [adminToken]);
 
-  // 2. Fetch Models when Brand changes
-  const handleBrandChange = async (selectedBrand: string) => {
+  // 2. Fetch Models when Brand is Selected
+  const handleBrandSelect = async (selectedBrand: string) => {
     setFormData((prev) => ({
       ...prev,
       brand: selectedBrand,
@@ -128,8 +278,6 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
       image: '',
     }));
     setAvailableModels([]);
-
-    if (!selectedBrand) return;
 
     setLoadingModels(true);
     try {
@@ -146,12 +294,12 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     }
   };
 
-  // 3. Fetch Live OEM Specifications from Backend & Autofill
-  const handleModelChange = async (selectedModel: string) => {
+  // 3. Fetch Specifications when Model is Selected
+  const handleModelSelect = async (selectedModel: string) => {
     if (!formData.brand || !selectedModel) return;
 
     setFetchingSpecs(true);
-    setAutofillNotice('Connecting to live OEM API to retrieve technical specs...');
+    setAutofillNotice('Retrieving live OEM specifications...');
 
     try {
       const specs = await apiRequest<any>(
@@ -160,7 +308,6 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
         adminToken
       );
 
-      // Apply live autofilled specifications
       setFormData((prev) => ({
         ...prev,
         model: selectedModel,
@@ -181,7 +328,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
         image: specs.image,
       }));
 
-      // Clear errors on autofilled fields
+      // Clear field errors
       setErrors((prevErrs) => {
         const updated = { ...prevErrs };
         delete updated.brand;
@@ -204,7 +351,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     }
   };
 
-  // Validation Guards
+  // Validation
   const validateStep = (stepNumber: number): boolean => {
     const errs: Record<string, string> = {};
 
@@ -383,7 +530,6 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
             </div>
           </div>
 
-          {/* Vehicle Card Preview */}
           <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
               <div className="lg:col-span-4 flex flex-col items-center justify-center space-y-6">
@@ -453,7 +599,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
             })}
           </div>
 
-          {/* Live API Loading or Notification Toast */}
+          {/* Toast Notification */}
           {autofillNotice && (
             <div className="p-3 bg-blue-50 border-l-4 border-blue-500 rounded text-blue-800 text-xs font-bold flex items-center shadow-sm">
               {fetchingSpecs ? (
@@ -476,7 +622,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
           {/* Form Content Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             
-            {/* Left Column: Car Photo Preview or Wireframe Silhouette Placeholder */}
+            {/* Left Column: Car Photo Preview or Silhouette */}
             <div className="lg:col-span-3 border border-slate-200 rounded-2xl p-6 bg-slate-50/50 flex flex-col items-center justify-center min-h-[220px]">
               {formData.image ? (
                 <img
@@ -511,45 +657,29 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                     </select>
                   </div>
 
-                  {/* Brand Selector (Live API) */}
-                  <div className="grid grid-cols-3 items-center gap-2">
-                    <label className="text-slate-600 font-medium">Brand <span className="text-red-500">*</span></label>
-                    <div className="col-span-2">
-                      <select
-                        className={`w-full border rounded-lg p-2 bg-white font-medium ${errors.brand ? 'border-red-500 bg-red-50/30' : 'border-slate-200 text-slate-800'}`}
-                        value={formData.brand}
-                        onChange={(e) => handleBrandChange(e.target.value)}
-                      >
-                        <option value="">Select brand</option>
-                        {availableMakes.map((make) => (
-                          <option key={make} value={make}>{make}</option>
-                        ))}
-                      </select>
-                      {errors.brand && <p className="text-[10px] text-red-500 mt-1 font-semibold">{errors.brand}</p>}
-                    </div>
-                  </div>
+                  {/* 1. SEARCHABLE BRAND LOOKUP */}
+                  <SearchableLookup
+                    label="Brand"
+                    placeholder="Select brand"
+                    value={formData.brand}
+                    options={availableMakes}
+                    required
+                    error={errors.brand}
+                    onSelect={handleBrandSelect}
+                  />
 
-                  {/* Model Selector (Live API) */}
-                  <div className="grid grid-cols-3 items-center gap-2">
-                    <label className="text-slate-600 font-medium flex items-center">
-                      Model <span className="text-red-500 ml-0.5">*</span>
-                      {loadingModels && <Loader2 className="w-3 h-3 ml-1 animate-spin text-blue-600" />}
-                    </label>
-                    <div className="col-span-2">
-                      <select
-                        disabled={!formData.brand || loadingModels}
-                        className={`w-full border rounded-lg p-2 bg-white font-medium disabled:opacity-50 ${errors.model ? 'border-red-500 bg-red-50/30' : 'border-slate-200 text-slate-800'}`}
-                        value={formData.model}
-                        onChange={(e) => handleModelChange(e.target.value)}
-                      >
-                        <option value="">{loadingModels ? 'Loading models from API...' : 'Select model'}</option>
-                        {availableModels.map((m) => (
-                          <option key={m} value={m}>{m}</option>
-                        ))}
-                      </select>
-                      {errors.model && <p className="text-[10px] text-red-500 mt-1 font-semibold">{errors.model}</p>}
-                    </div>
-                  </div>
+                  {/* 2. SEARCHABLE MODEL LOOKUP */}
+                  <SearchableLookup
+                    label="Model"
+                    placeholder={!formData.brand ? 'Select brand first' : 'Select model'}
+                    value={formData.model}
+                    options={availableModels}
+                    disabled={!formData.brand}
+                    loading={loadingModels}
+                    required
+                    error={errors.model}
+                    onSelect={handleModelSelect}
+                  />
 
                   {/* Transmission */}
                   <div className="grid grid-cols-3 items-center gap-2">
@@ -1023,9 +1153,13 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
             <button
               onClick={handleNext}
               disabled={loading || fetchingSpecs}
-              className="px-8 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition disabled:opacity-50"
+              className="px-8 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition disabled:opacity-50 flex items-center"
             >
-              {loading ? 'Saving...' : currentStep === 5 ? 'Save' : 'Next'}
+              {loading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Saving...
+                </>
+              ) : currentStep === 5 ? 'Save' : 'Next'}
             </button>
           </div>
         </div>
