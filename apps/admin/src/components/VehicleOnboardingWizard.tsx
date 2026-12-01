@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Check, 
   Upload, 
@@ -15,7 +15,8 @@ import {
   Gauge, 
   Users, 
   Briefcase,
-  Sparkles
+  Sparkles,
+  Loader2
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
@@ -25,174 +26,22 @@ interface OnboardingProps {
   onSuccess: () => void;
 }
 
-// -------------------------------------------------------------
-// OEM SPECIFICATION PRESET CATALOG
-// Automatically fills technical data and features based on Brand & Model
-// -------------------------------------------------------------
-interface VehiclePreset {
-  type: string;
-  transmission: string;
-  fuel: string;
-  power: string;
-  cylinders: string;
-  doorCount: string;
-  seats: number;
-  climatisation: string;
-  airbags: string;
-  colour: string;
-  interior: string;
-  bags: string;
-  features: string[];
-  suggestedRate: string;
-  image: string;
-}
-
-const VEHICLE_CATALOG_PRESETS: Record<string, Record<string, VehiclePreset>> = {
-  Kia: {
-    Picanto: {
-      type: 'Car',
-      transmission: 'Manual gearbox',
-      fuel: 'Petrol',
-      power: '63 kW (86 hp)',
-      cylinders: '4',
-      doorCount: '4/5',
-      seats: 5,
-      climatisation: 'Automatic Air Conditioning',
-      airbags: 'Front Airbags',
-      colour: 'White',
-      interior: 'Cloth, Other',
-      bags: '1x Large, 1x Small',
-      features: ['ABS', 'Ambient lighting', 'Central locking', 'Isofix', 'Bluetooth', 'CD player'],
-      suggestedRate: '89,99',
-      image: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=600&q=80',
-    },
-  },
-  Suzuki: {
-    Baleno: {
-      type: 'Car',
-      transmission: 'Manual gearbox',
-      fuel: 'Petrol',
-      power: '66 kW (90 hp)',
-      cylinders: '4',
-      doorCount: '4/5',
-      seats: 5,
-      climatisation: 'Automatic Air Conditioning',
-      airbags: 'Front & Side Airbags',
-      colour: 'Silver',
-      interior: 'Cloth, Premium',
-      bags: '2x Large, 1x Small',
-      features: ['ABS', 'Ambient lighting', 'Central locking', 'Isofix', 'Bluetooth'],
-      suggestedRate: '199,99',
-      image: 'https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&w=600&q=80',
-    },
-  },
-  MG: {
-    ZS: {
-      type: 'SUV',
-      transmission: 'Automatic',
-      fuel: 'Petrol',
-      power: '84 kW (114 hp)',
-      cylinders: '4',
-      doorCount: '5',
-      seats: 5,
-      climatisation: 'Automatic Air Conditioning',
-      airbags: 'Front, Side & Curtain Airbags',
-      colour: 'Red',
-      interior: 'Leatherette, Black',
-      bags: '3x Large, 2x Small',
-      features: ['ABS', 'Ambient lighting', 'Central locking', 'Isofix', 'Bluetooth', 'Cruise control'],
-      suggestedRate: '139,99',
-      image: 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=600&q=80',
-    },
-  },
-  BMW: {
-    'i4 eDrive40': {
-      type: 'Car',
-      transmission: 'Automatic',
-      fuel: 'Electric',
-      power: '250 kW (340 hp)',
-      cylinders: '0',
-      doorCount: '4/5',
-      seats: 5,
-      climatisation: 'Dual-Zone Automatic Climate Control',
-      airbags: 'Full Airbag Protection System',
-      colour: 'Mineral White Metallic',
-      interior: 'Sensatec Leather, Black',
-      bags: '2x Large, 2x Small',
-      features: ['ABS', 'Ambient lighting', 'Central locking', 'Isofix', 'Bluetooth', 'Cruise control', 'Keyless entry'],
-      suggestedRate: '240,00',
-      image: 'https://images.unsplash.com/photo-1555215695-3004980ad54e?auto=format&fit=crop&w=600&q=80',
-    },
-  },
-  Audi: {
-    'Q5 Sportback': {
-      type: 'SUV',
-      transmission: 'Automatic',
-      fuel: 'Diesel',
-      power: '150 kW (204 hp)',
-      cylinders: '4',
-      doorCount: '5',
-      seats: 5,
-      climatisation: 'Tri-Zone Climate Control',
-      airbags: 'Front, Side, Knee and Head Airbags',
-      colour: 'Mythos Black',
-      interior: 'Milano Leather',
-      bags: '3x Large, 2x Small',
-      features: ['ABS', 'Ambient lighting', 'Central locking', 'Isofix', 'Bluetooth', 'AWD', 'Cruise control'],
-      suggestedRate: '220,00',
-      image: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=600&q=80',
-    },
-  },
-  Blade: {
-    Runner: {
-      type: 'Car',
-      transmission: 'Manual gearbox',
-      fuel: 'Diesel',
-      power: '87 kW (118 hp)',
-      cylinders: '4',
-      doorCount: '4/5',
-      seats: 5,
-      climatisation: 'Manual Air Conditioning',
-      airbags: 'Front Airbags',
-      colour: 'Grey',
-      interior: 'Cloth',
-      bags: '2x Large, 1x Small',
-      features: ['ABS', 'Central locking', 'Bluetooth'],
-      suggestedRate: '160,00',
-      image: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=600&q=80',
-    },
-  },
-  Velocita: {
-    R3: {
-      type: 'Car',
-      transmission: 'Manual gearbox',
-      fuel: 'Petrol',
-      power: '66 kW (90 hp)',
-      cylinders: '4',
-      doorCount: '4/5',
-      seats: 4,
-      climatisation: 'Manual Air Conditioning',
-      airbags: 'Front Airbags',
-      colour: 'Blue',
-      interior: 'Cloth',
-      bags: '1x Large, 1x Small',
-      features: ['ABS', 'Isofix', 'Bluetooth'],
-      suggestedRate: '149,00',
-      image: 'https://images.unsplash.com/photo-1583121274602-3e2820c69888?auto=format&fit=crop&w=600&q=80',
-    },
-  },
-};
-
 export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken, onCancel, onSuccess }) => {
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(false);
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  
+  // Live API States
+  const [availableMakes, setAvailableMakes] = useState<string[]>([]);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [loadingModels, setLoadingModels] = useState<boolean>(false);
+  const [fetchingSpecs, setFetchingSpecs] = useState<boolean>(false);
   const [autofillNotice, setAutofillNotice] = useState<string | null>(null);
 
-  // 1. Initial Empty Form Data
+  // Form State
   const [formData, setFormData] = useState({
-    // Step 1: Technical Data (Pages 2-4)
+    // Step 1: Technical Data
     type: 'Car',
     brand: '',
     model: '',
@@ -207,7 +56,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     image: '',
     regCertUploaded: false,
 
-    // Step 2: Vehicle Features (Page 5)
+    // Step 2: Vehicle Features
     doorCount: '',
     seats: 5,
     climatisation: '',
@@ -240,7 +89,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     insuranceMonthlyCharge: '',
     insuranceDocUploaded: false,
 
-    // Step 5: Rental Information (Pages 6-7)
+    // Step 5: Rental Information
     rentalCharge: '',
     rentalPackage: 'Standard Pack',
     securityDeposit: '2.000 TND',
@@ -257,37 +106,82 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     '5. Rental information',
   ];
 
-  // -------------------------------------------------------------
-  // INTELLIGENT AUTOFILL HANDLER
-  // -------------------------------------------------------------
-  const handleModelSelection = (selectedBrand: string, selectedModel: string) => {
-    const brandPresets = VEHICLE_CATALOG_PRESETS[selectedBrand];
-    const preset = brandPresets ? brandPresets[selectedModel] : null;
+  // 1. Fetch Live Makes from Backend API on mount
+  useEffect(() => {
+    async function loadMakes() {
+      try {
+        const res = await apiRequest<{ makes: string[] }>('/admin/catalog/makes', {}, adminToken);
+        setAvailableMakes(res.makes);
+      } catch (err) {
+        console.error('Failed to load makes:', err);
+      }
+    }
+    loadMakes();
+  }, [adminToken]);
 
-    if (preset) {
-      // Auto-fill technical specs and features, keeping user-entered fields (mileage, ref, plate) intact
+  // 2. Fetch Models when Brand changes
+  const handleBrandChange = async (selectedBrand: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      brand: selectedBrand,
+      model: '',
+      image: '',
+    }));
+    setAvailableModels([]);
+
+    if (!selectedBrand) return;
+
+    setLoadingModels(true);
+    try {
+      const res = await apiRequest<{ models: string[] }>(
+        `/admin/catalog/models?make=${encodeURIComponent(selectedBrand)}`,
+        {},
+        adminToken
+      );
+      setAvailableModels(res.models);
+    } catch (err) {
+      console.error('Failed to load models:', err);
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+
+  // 3. Fetch Live OEM Specifications from Backend & Autofill
+  const handleModelChange = async (selectedModel: string) => {
+    if (!formData.brand || !selectedModel) return;
+
+    setFetchingSpecs(true);
+    setAutofillNotice('Connecting to live OEM API to retrieve technical specs...');
+
+    try {
+      const specs = await apiRequest<any>(
+        `/admin/catalog/specs?make=${encodeURIComponent(formData.brand)}&model=${encodeURIComponent(selectedModel)}`,
+        {},
+        adminToken
+      );
+
+      // Apply live autofilled specifications
       setFormData((prev) => ({
         ...prev,
-        brand: selectedBrand,
         model: selectedModel,
-        type: preset.type,
-        transmission: preset.transmission,
-        fuel: preset.fuel,
-        power: preset.power,
-        cylinders: preset.cylinders,
-        doorCount: preset.doorCount,
-        seats: preset.seats,
-        climatisation: preset.climatisation,
-        airbags: preset.airbags,
-        colour: prev.colour || preset.colour,
-        interior: preset.interior,
-        bags: preset.bags,
-        features: preset.features,
-        rentalCharge: prev.rentalCharge || preset.suggestedRate,
-        image: preset.image,
+        type: specs.type,
+        transmission: specs.transmission,
+        fuel: specs.fuel,
+        power: specs.power,
+        cylinders: specs.cylinders,
+        doorCount: specs.doorCount,
+        seats: specs.seats,
+        climatisation: specs.climatisation,
+        airbags: specs.airbags,
+        colour: prev.colour || specs.colour,
+        interior: specs.interior,
+        bags: specs.bags,
+        features: specs.features,
+        rentalCharge: prev.rentalCharge || specs.suggestedRate,
+        image: specs.image,
       }));
 
-      // Clear any previous validation errors for autofilled fields
+      // Clear errors on autofilled fields
       setErrors((prevErrs) => {
         const updated = { ...prevErrs };
         delete updated.brand;
@@ -300,21 +194,17 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
         return updated;
       });
 
-      // Show friendly confirmation toast
-      setAutofillNotice(`Autofilled OEM specifications for ${selectedBrand} ${selectedModel}`);
+      setAutofillNotice(`Live OEM specifications retrieved for ${formData.brand} ${selectedModel}`);
       setTimeout(() => setAutofillNotice(null), 4000);
-    } else {
-      setFormData((prev) => ({
-        ...prev,
-        brand: selectedBrand,
-        model: selectedModel,
-      }));
+    } catch (err: any) {
+      console.error('Failed to fetch specs:', err);
+      setAutofillNotice(null);
+    } finally {
+      setFetchingSpecs(false);
     }
   };
 
-  // -------------------------------------------------------------
-  // VALIDATION GUARDS PER STEP
-  // -------------------------------------------------------------
+  // Validation Guards
   const validateStep = (stepNumber: number): boolean => {
     const errs: Record<string, string> = {};
 
@@ -402,7 +292,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
             brand: formData.brand,
             model: formData.model,
             year: parseInt(formData.firstReg.split('.')[1] || '2026', 10),
-            category: ['ZS', 'XT3', 'Strider', 'Q5 Sportback'].includes(formData.model) ? 'SUV' : 'Compact',
+            category: formData.type === 'SUV' ? 'SUV' : 'Compact',
             transmission: formData.transmission.includes('Auto') ? 'AUTOMATIC' : 'MANUAL',
             fuelType: formData.fuel.includes('Diesel') ? 'DIESEL' : formData.fuel.includes('Elec') ? 'ELECTRIC' : 'GASOLINE',
             ratePerDay: parseFloat(formData.rentalCharge.replace(',', '.')),
@@ -542,7 +432,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
       ) : (
         /* WIZARD CONTAINER */
         <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm space-y-6">
-          {/* Top 5-Step Stepper Tabs */}
+          {/* Stepper Tabs */}
           <div className="border-b border-slate-200 flex space-x-8 text-xs font-semibold">
             {steps.map((label, idx) => {
               const stepNumber = idx + 1;
@@ -563,10 +453,14 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
             })}
           </div>
 
-          {/* Autofill Notification Toast */}
+          {/* Live API Loading or Notification Toast */}
           {autofillNotice && (
-            <div className="p-3 bg-blue-50 border-l-4 border-blue-500 rounded text-blue-800 text-xs font-bold flex items-center animate-in fade-in duration-200 shadow-sm">
-              <Sparkles className="w-4 h-4 mr-2 text-blue-600 flex-shrink-0" />
+            <div className="p-3 bg-blue-50 border-l-4 border-blue-500 rounded text-blue-800 text-xs font-bold flex items-center shadow-sm">
+              {fetchingSpecs ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin text-blue-600" />
+              ) : (
+                <Sparkles className="w-4 h-4 mr-2 text-blue-600" />
+              )}
               <span>{autofillNotice}</span>
             </div>
           )}
@@ -582,7 +476,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
           {/* Form Content Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             
-            {/* Left Column: Car Photo Preview or Wireframe Silhouette Placeholder (Page 2) */}
+            {/* Left Column: Car Photo Preview or Wireframe Silhouette Placeholder */}
             <div className="lg:col-span-3 border border-slate-200 rounded-2xl p-6 bg-slate-50/50 flex flex-col items-center justify-center min-h-[220px]">
               {formData.image ? (
                 <img
@@ -601,7 +495,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
             {/* Middle Column: Step Form Fields */}
             <div className="lg:col-span-6 space-y-3.5 text-xs">
               
-              {/* STEP 1: TECHNICAL DATA (Pages 2-4) */}
+              {/* STEP 1: TECHNICAL DATA */}
               {currentStep === 1 && (
                 <div className="space-y-3">
                   <div className="grid grid-cols-3 items-center gap-2">
@@ -617,60 +511,47 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                     </select>
                   </div>
 
-                  {/* Brand Selector */}
+                  {/* Brand Selector (Live API) */}
                   <div className="grid grid-cols-3 items-center gap-2">
                     <label className="text-slate-600 font-medium">Brand <span className="text-red-500">*</span></label>
                     <div className="col-span-2">
                       <select
                         className={`w-full border rounded-lg p-2 bg-white font-medium ${errors.brand ? 'border-red-500 bg-red-50/30' : 'border-slate-200 text-slate-800'}`}
                         value={formData.brand}
-                        onChange={(e) => {
-                          const brand = e.target.value;
-                          setFormData({ 
-                            ...formData, 
-                            brand,
-                            model: '',
-                            image: '',
-                          });
-                        }}
+                        onChange={(e) => handleBrandChange(e.target.value)}
                       >
                         <option value="">Select brand</option>
-                        <option value="Kia">Kia</option>
-                        <option value="Suzuki">Suzuki</option>
-                        <option value="MG">MG</option>
-                        <option value="BMW">BMW</option>
-                        <option value="Audi">Audi</option>
-                        <option value="Blade">Blade</option>
-                        <option value="Velocita">Velocita</option>
+                        {availableMakes.map((make) => (
+                          <option key={make} value={make}>{make}</option>
+                        ))}
                       </select>
                       {errors.brand && <p className="text-[10px] text-red-500 mt-1 font-semibold">{errors.brand}</p>}
                     </div>
                   </div>
 
-                  {/* Model Selector (TRIGGERS AUTOFILL) */}
+                  {/* Model Selector (Live API) */}
                   <div className="grid grid-cols-3 items-center gap-2">
-                    <label className="text-slate-600 font-medium">Model <span className="text-red-500">*</span></label>
+                    <label className="text-slate-600 font-medium flex items-center">
+                      Model <span className="text-red-500 ml-0.5">*</span>
+                      {loadingModels && <Loader2 className="w-3 h-3 ml-1 animate-spin text-blue-600" />}
+                    </label>
                     <div className="col-span-2">
                       <select
-                        disabled={!formData.brand}
+                        disabled={!formData.brand || loadingModels}
                         className={`w-full border rounded-lg p-2 bg-white font-medium disabled:opacity-50 ${errors.model ? 'border-red-500 bg-red-50/30' : 'border-slate-200 text-slate-800'}`}
                         value={formData.model}
-                        onChange={(e) => handleModelSelection(formData.brand, e.target.value)}
+                        onChange={(e) => handleModelChange(e.target.value)}
                       >
-                        <option value="">Select model</option>
-                        {formData.brand === 'Kia' && <option value="Picanto">Picanto</option>}
-                        {formData.brand === 'Suzuki' && <option value="Baleno">Baleno</option>}
-                        {formData.brand === 'MG' && <option value="ZS">ZS</option>}
-                        {formData.brand === 'BMW' && <option value="i4 eDrive40">i4 eDrive40</option>}
-                        {formData.brand === 'Audi' && <option value="Q5 Sportback">Q5 Sportback</option>}
-                        {formData.brand === 'Blade' && <option value="Runner">Runner</option>}
-                        {formData.brand === 'Velocita' && <option value="R3">R3</option>}
+                        <option value="">{loadingModels ? 'Loading models from API...' : 'Select model'}</option>
+                        {availableModels.map((m) => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
                       </select>
                       {errors.model && <p className="text-[10px] text-red-500 mt-1 font-semibold">{errors.model}</p>}
                     </div>
                   </div>
 
-                  {/* Transmission (Autofilled) */}
+                  {/* Transmission */}
                   <div className="grid grid-cols-3 items-center gap-2">
                     <label className="text-slate-600 font-medium">Transmission <span className="text-red-500">*</span></label>
                     <div className="col-span-2">
@@ -687,7 +568,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                     </div>
                   </div>
 
-                  {/* Fuel (Autofilled) */}
+                  {/* Fuel */}
                   <div className="grid grid-cols-3 items-center gap-2">
                     <label className="text-slate-600 font-medium">Fuel <span className="text-red-500">*</span></label>
                     <div className="col-span-2">
@@ -706,7 +587,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                     </div>
                   </div>
 
-                  {/* Power (Autofilled) */}
+                  {/* Power */}
                   <div className="grid grid-cols-3 items-center gap-2">
                     <label className="text-slate-600 font-medium">Power <span className="text-red-500">*</span></label>
                     <div className="col-span-2">
@@ -720,7 +601,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                     </div>
                   </div>
 
-                  {/* Cylinders (Autofilled) */}
+                  {/* Cylinders */}
                   <div className="grid grid-cols-3 items-center gap-2">
                     <label className="text-slate-600 font-medium">Cylinders</label>
                     <input
@@ -792,7 +673,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                 </div>
               )}
 
-              {/* STEP 2: VEHICLE FEATURES (Page 5) */}
+              {/* STEP 2: VEHICLE FEATURES */}
               {currentStep === 2 && (
                 <div className="space-y-3">
                   <div className="grid grid-cols-3 items-center gap-2">
@@ -1042,7 +923,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                 </div>
               )}
 
-              {/* STEP 5: RENTAL INFORMATION (Pages 6-7) */}
+              {/* STEP 5: RENTAL INFORMATION */}
               {currentStep === 5 && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-3 items-center gap-2">
@@ -1073,7 +954,6 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                     </select>
                   </div>
 
-                  {/* Expanded Package Specifications */}
                   <div className="pt-2 border-t border-slate-100 space-y-2 text-xs">
                     <div className="flex justify-between"><span className="text-slate-400">Security deposit</span><span className="font-bold text-slate-900">{formData.securityDeposit}</span></div>
                     <div className="flex justify-between"><span className="text-slate-400">Damage excess</span><span className="font-bold text-slate-900">{formData.damageExcess}</span></div>
@@ -1083,7 +963,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
               )}
             </div>
 
-            {/* Right Column: Document Upload Zone (Pages 2, 5, 6, 7) */}
+            {/* Right Column: Document Upload Zone */}
             <div className="lg:col-span-3">
               {currentStep === 5 && formData.contractTemplateUploaded ? (
                 <div className="border-2 border-teal-500 rounded-2xl p-4 relative bg-white shadow-sm flex flex-col items-center">
@@ -1142,7 +1022,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
             </button>
             <button
               onClick={handleNext}
-              disabled={loading}
+              disabled={loading || fetchingSpecs}
               className="px-8 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition disabled:opacity-50"
             >
               {loading ? 'Saving...' : currentStep === 5 ? 'Save' : 'Next'}
