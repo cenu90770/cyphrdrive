@@ -458,12 +458,13 @@ async function importFleet() {
 
     const query = `
       INSERT INTO vehicles (
-        branch_id, vin, license_plate, make, model, year, category, 
+        branch_id, reference, vin, license_plate, make, model, year, category, 
         transmission, fuel_type, base_daily_rate, specs, photos, status
       ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
       )
       ON CONFLICT (license_plate) DO UPDATE SET
+        reference = EXCLUDED.reference,
         make = EXCLUDED.make,
         model = EXCLUDED.model,
         base_daily_rate = EXCLUDED.base_daily_rate,
@@ -475,6 +476,7 @@ async function importFleet() {
 
     await pool.query(query, [
       branchId,
+      car.ref, // Explicitly saved to `reference` column
       vin,
       plateArabic,
       car.brand,
