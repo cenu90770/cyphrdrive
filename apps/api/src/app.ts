@@ -7,6 +7,7 @@ import { VehicleController } from "./modules/vehicle/vehicle.controller";
 import { BookingController } from "./modules/booking/booking.controller";
 import { authenticateToken, requireRole } from "./middlewares/auth.middleware";
 import { AdminController } from "./modules/admin/admin.controller";
+import { CatalogController } from "./modules/catalog/catalog.conroller";
 
 export const app = express();
 
@@ -159,4 +160,26 @@ app.put(
   authenticateToken,
   requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
   AdminController.markAllNotificationsRead,
+);
+
+// --- OEM VEHICLE CATALOG API ---
+app.get(
+  "/api/v1/admin/catalog/makes",
+  authenticateToken,
+  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  CatalogController.getMakes,
+);
+
+app.get(
+  "/api/v1/admin/catalog/models",
+  authenticateToken,
+  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  CatalogController.getModels,
+);
+
+app.get(
+  "/api/v1/admin/catalog/specs",
+  authenticateToken,
+  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  CatalogController.getSpecifications,
 );
