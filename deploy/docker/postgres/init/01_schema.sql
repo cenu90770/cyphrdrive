@@ -69,6 +69,7 @@ CREATE TABLE fleet_admin_branches (
 CREATE TABLE vehicles (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+    reference VARCHAR(30) UNIQUE NOT NULL, -- Dedicated vehicle reference (e.g. SB002, KP005)
     vin VARCHAR(17) UNIQUE NOT NULL,
     license_plate VARCHAR(20) UNIQUE NOT NULL,
     make VARCHAR(50) NOT NULL,
