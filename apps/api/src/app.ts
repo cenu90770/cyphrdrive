@@ -191,3 +191,10 @@ app.get(
   requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
   CatalogController.getSpecifications,
 );
+
+app.get(
+  "/api/v1/admin/catalog/vehicle-image",
+  authenticateToken,
+  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  CatalogController.getVehicleImage,
+);

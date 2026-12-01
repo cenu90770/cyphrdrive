@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { VehicleCatalogService } from "./catalog.service";
+import { AutomotiveImageService } from "./automotive-image.service";
 
 export class CatalogController {
   public static async getMakes(req: Request, res: Response): Promise<void> {
@@ -42,6 +43,25 @@ export class CatalogController {
         model.toString(),
       );
       res.status(200).json(specs);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  /**
+   * GET /api/v1/admin/catalog/vehicle-image?make=Kia&model=Picanto
+   */
+  public static async getVehicleImage(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { make = "", model = "" } = req.query;
+      const imageUrl = await AutomotiveImageService.queryAutomotivePhoto(
+        make.toString(),
+        model.toString(),
+      );
+      res.status(200).json({ make, model, imageUrl });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }

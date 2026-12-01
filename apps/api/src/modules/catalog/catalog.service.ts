@@ -1,5 +1,6 @@
 import { redis } from "../../config/redis";
 import { NormalizedOEMSpecs } from "./catalog.types";
+import { AutomotiveImageService } from "./automotive-image.service";
 
 export class VehicleCatalogService {
   private static readonly CACHE_TTL_SECONDS = 3600 * 24 * 30; // 30-day cache
@@ -186,18 +187,11 @@ export class VehicleCatalogService {
       suggestedRate = "240,00";
     }
 
-    // Generate Curated Vehicle Image URL
-    const imageMap: Record<string, string> = {
-      Picanto:
-        "https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=600&q=80",
-      Baleno:
-        "https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&w=600&q=80",
-      ZS: "https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=600&q=80",
-      "i4 eDrive40":
-        "https://images.unsplash.com/photo-1555215695-3004980ad54e?auto=format&fit=crop&w=600&q=80",
-      "Q5 Sportback":
-        "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=600&q=80",
-    };
+    // Real Studio Press Cutout from Automotive Image Service
+    const vehicleImage = await AutomotiveImageService.queryAutomotivePhoto(
+      make,
+      model,
+    );
 
     const normalized: NormalizedOEMSpecs = {
       brand: make,
@@ -247,8 +241,7 @@ export class VehicleCatalogService {
             ],
       suggestedRate,
       image:
-        imageMap[model] ||
-        "https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&w=600&q=80",
+        vehicleImage || "https://via.placeholder.com/400x200?text=No+Image",
     };
 
     // 3. Cache the normalized specification payload in Redis (30 Days TTL)
