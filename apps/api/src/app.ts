@@ -12,12 +12,22 @@ import { CatalogController } from "./modules/catalog/catalog.conroller";
 
 export const app = express();
 
+// 1. CORS MUST be at the top to allow frontend port 5174/5173
+app.use(
+  cors({
+    origin: "*",
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  }),
+);
+
+// 2. Helmet with cross-origin allowed
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
   }),
 );
-app.use(cors());
+
 app.use(morgan("dev"));
 app.use(express.json());
 
