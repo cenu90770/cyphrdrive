@@ -14,6 +14,7 @@ import { AnalyticsReports } from './components/AnalyticsReports';
 import { BranchSettingsView } from './components/BranchSettingsView';
 import { LoginPage } from './components/LoginPage';
 import { FleetVehicle } from '@cyphrdrive/contracts';
+import { FleetEmptyState } from './components/FleetEmptyState';
 import { apiRequest } from './lib/api';
 
 const TOKEN_STORAGE_KEY = 'cyphrdrive_admin_token';
@@ -189,22 +190,25 @@ export default function App() {
             />
           )}
 
-          {/* VIEW: FLEET OVERVIEW */}
+{/* VIEW: FLEET OVERVIEW */}
           {activeTab === 'fleet' && !selectedVehicle && !isOnboarding && !bookingVehicle && (
             <div className="space-y-6">
+              {/* Toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center space-x-3">
                   <button 
                     onClick={() => setIsOnboarding(true)}
-                    className="px-4 py-2 border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-bold text-xs rounded-xl flex items-center transition shadow-sm"
+                    className="px-4 py-2 border-2 border-blue-600 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl flex items-center transition shadow-sm"
                   >
                     <Plus className="w-4 h-4 mr-1.5" /> Add Item
                   </button>
 
+                  {/* Filter Toolbar (Subtly dimmed when 0 total vehicles) */}
                   {showFilterBar && (
-                    <div className="flex items-center space-x-2">
+                    <div className={`flex items-center space-x-2 transition-opacity ${vehicles.length === 0 ? 'opacity-40 pointer-events-none' : ''}`}>
                       <select 
                         value={statusFilter}
+                        disabled={vehicles.length === 0}
                         onChange={(e) => setStatusFilter(e.target.value)}
                         className="border border-slate-200 bg-white px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700"
                       >
@@ -229,6 +233,8 @@ export default function App() {
                   <button onClick={() => setShowFilterBar(!showFilterBar)} className="p-2 border border-slate-200 rounded-lg hover:bg-slate-100 text-slate-600">
                     <Filter className="w-4 h-4" />
                   </button>
+
+                  {/* View Mode Toggle */}
                   <div className="flex border border-slate-200 rounded-lg overflow-hidden bg-white">
                     <button onClick={() => setViewMode('table')} className={`p-2 transition ${viewMode === 'table' ? 'bg-slate-200 text-slate-900' : 'text-slate-400 hover:text-slate-600'}`}>
                       <List className="w-4 h-4" />
@@ -237,15 +243,43 @@ export default function App() {
                       <LayoutGrid className="w-4 h-4" />
                     </button>
                   </div>
+
                   <span className="text-2xl font-black text-slate-900">
                     {filteredVehicles.length} <span className="text-sm font-normal text-slate-400">/50</span>
                   </span>
                 </div>
               </div>
 
-              {viewMode === 'table' ? (
+              {/* RENDER LOGIC: Empty vs Filtered vs Loaded */}
+              {vehicles.length === 0 ? (
+                // 1. Total Pool is 0: Show Empty Hero or Interactive Bay Slots
+                viewMode === 'table' ? (
+                  <FleetEmptyState
+                    type="empty_pool"
+                    adminToken={adminToken!}
+                    onOnboardClick={() => setIsOnboarding(true)}
+                    onImportComplete={() => fetchFleetVehicles()}
+                  />
+                ) : (
+                  <FleetGrid 
+                    vehicles={[]} 
+                    onSelectVehicle={() => {}}
+                    onAssignSlotClick={() => setIsOnboarding(true)}
+                  />
+                )
+              ) : filteredVehicles.length === 0 ? (
+                // 2. Filters yielded 0 results: Show Reset Filters Card
+                <FleetEmptyState
+                  type="filter_empty"
+                  adminToken={adminToken!}
+                  onOnboardClick={() => setIsOnboarding(true)}
+                  onResetFilters={() => setStatusFilter('all')}
+                />
+              ) : viewMode === 'table' ? (
+                // 3. Normal Table View
                 <FleetTable vehicles={filteredVehicles} onSelectVehicle={setSelectedVehicle} />
               ) : (
+                // 4. Normal Grid View
                 <FleetGrid 
                   vehicles={filteredVehicles} 
                   onSelectVehicle={setSelectedVehicle}
