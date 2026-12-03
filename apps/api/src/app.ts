@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
+import path from "path";
 import { AuthController } from "./modules/auth/auth.controller";
 import { VehicleController } from "./modules/vehicle/vehicle.controller";
 import { BookingController } from "./modules/booking/booking.controller";
@@ -11,7 +12,11 @@ import { CatalogController } from "./modules/catalog/catalog.conroller";
 
 export const app = express();
 
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  }),
+);
 app.use(cors());
 app.use(morgan("dev"));
 app.use(express.json());
@@ -197,4 +202,18 @@ app.get(
   authenticateToken,
   requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
   CatalogController.getVehicleImage,
+);
+
+// --- STATIC FILE SERVING (for future admin dashboard) ---
+app.use(
+  "/assets/vehicles",
+  (req, res, next) => {
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    next();
+  },
+  express.static(path.join(__dirname, "../public/vehicles"), {
+    maxAge: "30d",
+    immutable: true,
+  }),
 );
