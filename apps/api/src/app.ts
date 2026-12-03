@@ -217,3 +217,10 @@ app.use(
     immutable: true,
   }),
 );
+
+app.post(
+  "/api/v1/admin/fleet/import-csv",
+  authenticateToken,
+  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  AdminController.importFleetCsv,
+);
