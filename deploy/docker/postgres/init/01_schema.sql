@@ -31,6 +31,8 @@ CREATE TABLE branches (
     operating_hours JSONB NOT NULL DEFAULT '{"mon_fri": "08:00-20:00", "sat_sun": "09:00-18:00"}'::jsonb,
     contact_phone VARCHAR(50) NOT NULL,
     contact_email VARCHAR(150) NOT NULL,
+    capacity INT NOT NULL DEFAULT 50,              -- Parking bay capacity
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',  -- Branch operational status (ACTIVE, INACTIVE)
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
