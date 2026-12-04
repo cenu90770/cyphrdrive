@@ -3,29 +3,33 @@
 -- ============================================================================
 
 -- 1. Insert Branches
-INSERT INTO branches (id, name, code, address, city, country, location, contact_phone, contact_email)
+INSERT INTO branches (id, name, code, address, city, country, location, contact_phone, contact_email, capacity, status)
 VALUES 
 (
     'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
-    'Berlin Central Station Hub',
-    'BER-CENTRAL',
-    'Europaplatz 1',
-    'Berlin',
-    'Germany',
-    ST_SetSRID(ST_MakePoint(13.3695, 52.5256), 4326),
-    '+49 30 11223344',
-    'berlin.central@cyphrdrive.io'
+    'Tunis-Carthage Airport Hub',
+    'TUN-AIRPORT',
+    'Avenue de la République, Zone Fret',
+    'Tunis',
+    'Tunisia',
+    ST_SetSRID(ST_MakePoint(10.2280, 36.8520), 4326),
+    '+216 71 100 200',
+    'tunis.airport@cyphrdrive.io',
+    50,
+    'ACTIVE'
 ),
 (
-    'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12',
-    'Berlin Brandenburg Airport (BER)',
-    'BER-AIRPORT',
-    'Melli-Beese-Ring 1',
-    'Schönefeld',
-    'Germany',
-    ST_SetSRID(ST_MakePoint(13.5180, 52.3667), 4326),
-    '+49 30 55667788',
-    'berlin.airport@cyphrdrive.io'
+    'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+    'Sousse Marina Port Hub',
+    'SOUSSE-PORT',
+    'Route de la Corniche, Port El Kantaoui',
+    'Sousse',
+    'Tunisia',
+    ST_SetSRID(ST_MakePoint(10.5982, 35.8920), 4326),
+    '+216 73 888 111',
+    'sousse.port@cyphrdrive.io',
+    35,
+    'ACTIVE'
 );
 
 -- 2. Insert Users
