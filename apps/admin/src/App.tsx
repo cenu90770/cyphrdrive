@@ -15,6 +15,7 @@ import { BranchSettingsView } from './components/BranchSettingsView';
 import { LoginPage } from './components/LoginPage';
 import { FleetVehicle } from '@cyphrdrive/contracts';
 import { FleetEmptyState } from './components/FleetEmptyState';
+import { BranchManagementView } from './components/BranchManagementView';
 import { apiRequest } from './lib/api';
 
 const TOKEN_STORAGE_KEY = 'cyphrdrive_admin_token';
@@ -121,6 +122,7 @@ export default function App() {
     if (bookingVehicle) return ['Booking', 'New Booking'];
     if (activeTab === 'booking') return ['Booking', 'Overview'];
     if (activeTab === 'dashboard') return ['Dashboard'];
+    if (activeTab === 'branches') return ['Branch Management', 'Agency Network'];
     if (activeTab === 'fleet') {
       if (isOnboarding) return ['Fleet', 'New Item'];
       if (selectedVehicle) return ['Fleet', 'Vehicle Details'];
@@ -189,8 +191,13 @@ export default function App() {
               }}
             />
           )}
-
-{/* VIEW: FLEET OVERVIEW */}
+          
+          {/* VIEW: AGENCY MANAGER BRANCH MANAGEMENT */}
+          {activeTab === 'branches' && adminToken && (
+            <BranchManagementView adminToken={adminToken} />
+          )}
+          
+          {/* VIEW: FLEET OVERVIEW */}
           {activeTab === 'fleet' && !selectedVehicle && !isOnboarding && !bookingVehicle && (
             <div className="space-y-6">
               {/* Toolbar */}
