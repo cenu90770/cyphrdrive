@@ -9,6 +9,7 @@ import { BookingController } from "./modules/booking/booking.controller";
 import { authenticateToken, requireRole } from "./middlewares/auth.middleware";
 import { AdminController } from "./modules/admin/admin.controller";
 import { CatalogController } from "./modules/catalog/catalog.conroller";
+import { BranchController } from "./modules/admin/branch.controller";
 
 export const app = express();
 
@@ -58,7 +59,6 @@ app.get(
 );
 
 // --- PROTECTED FLEET ADMIN & SUPER ADMIN ROUTES (FR-11.1, FR-8.1, FR-12) ---
-
 app.get(
   "/api/v1/admin/fleet/vehicles",
   authenticateToken,
@@ -183,6 +183,28 @@ app.put(
   authenticateToken,
   requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
   AdminController.markAllNotificationsRead,
+);
+
+// --- AGENCY MANAGER BRANCH MANAGEMENT (EXCLUSIVELY ROLE-GATED) ---
+app.get(
+  "/api/v1/admin/branches/network",
+  authenticateToken,
+  requireRole(["AGENCY_MANAGER", "SUPER_ADMIN"]),
+  BranchController.getNetworkBranches,
+);
+
+app.post(
+  "/api/v1/admin/branches",
+  authenticateToken,
+  requireRole(["AGENCY_MANAGER", "SUPER_ADMIN"]),
+  BranchController.createBranch,
+);
+
+app.put(
+  "/api/v1/admin/branches/:id",
+  authenticateToken,
+  requireRole(["AGENCY_MANAGER", "SUPER_ADMIN"]),
+  BranchController.updateBranch,
 );
 
 // --- OEM VEHICLE CATALOG API ---

@@ -44,7 +44,7 @@ export const authenticateToken = (
 };
 
 export const requireRole = (
-  roles: Array<"RENTER" | "FLEET_ADMIN" | "SUPER_ADMIN">,
+  roles: Array<"RENTER" | "FLEET_ADMIN" | "SUPER_ADMIN" | "AGENCY_MANAGER">,
 ) => {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user || !roles.includes(req.user.role)) {
