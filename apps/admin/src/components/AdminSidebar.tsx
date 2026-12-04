@@ -8,7 +8,7 @@ import {
   Settings 
 } from 'lucide-react';
 
-export type NavTab = 'dashboard' | 'fleet' | 'booking' | 'tracking' | 'analytics' | 'settings';
+export type NavTab = 'dashboard' | 'fleet' | 'booking' | 'tracking' | 'analytics' | 'branches' | 'settings';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -30,6 +30,7 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ activeTab, onSelectTab })
     { id: 'booking', label: 'Booking', icon: KeyRound },
     { id: 'tracking', label: 'Live Tracking', icon: MapPin },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'branches', label: 'Branch Management (Agency)', icon: Building2 },
   ];
 
   return (
