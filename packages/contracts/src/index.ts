@@ -3,7 +3,12 @@ import { z } from "zod";
 // ============================================================================
 // 1. USER & AUTH CONTRACTS
 // ============================================================================
-export const UserRoleEnum = z.enum(["RENTER", "FLEET_ADMIN", "SUPER_ADMIN"]);
+export const UserRoleEnum = z.enum([
+  "SUPER_ADMIN",
+  "AGENCY_MANAGER",
+  "FLEET_ADMIN",
+  "RENTER",
+]);
 export type UserRole = z.infer<typeof UserRoleEnum>;
 
 export interface AuthenticatedUserClaims {
