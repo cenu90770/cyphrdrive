@@ -49,6 +49,17 @@ VALUES
     TRUE
 ),
 (
+    'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a09',
+    'agency.manager@cyphrdrive.io',
+    '+216 71 999 888',
+    '$argon2id$v=19$m=65536,t=3,p=4$qV9u5Z+fR7N3Y+l/aA1B1Q$9+rS+y9o/9V2N9P9Q0R1S2T3U4V5W6X7Y8Z9a0b1c2d',
+    'Sami',
+    'Ben Amor',
+    'AGENCY_MANAGER',
+    'VERIFIED',
+    TRUE
+),
+(
     'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02',
     'fleet.admin@cyphrdrive.io',
     '+491510000002',
