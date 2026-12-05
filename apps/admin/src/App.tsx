@@ -19,11 +19,17 @@ import { BranchManagementView } from './components/BranchManagementView';
 import { apiRequest } from './lib/api';
 
 const TOKEN_STORAGE_KEY = 'cyphrdrive_admin_token';
+const USER_STORAGE_KEY = 'cyphrdrive_admin_user';
 
 export default function App() {
   // Session State (persisted in localStorage)
   const [adminToken, setAdminToken] = useState<string | null>(() => {
     return localStorage.getItem(TOKEN_STORAGE_KEY);
+  });
+
+  const [currentUser, setCurrentUser] = useState<any>(() => {
+    const saved = localStorage.getItem(USER_STORAGE_KEY);
+    return saved ? JSON.parse(saved) : null;
   });
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
