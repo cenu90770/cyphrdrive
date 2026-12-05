@@ -50,16 +50,20 @@ export default function App() {
   const [dateTo, setDateTo] = useState('28.07.2026');
 
   // Handle successful login
-  const handleLoginSuccess = (token: string) => {
+  const handleLoginSuccess = (token: string, user: any) => {
     localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    localStorage.setItem(USER_STORAGE_KEY, user);
     setAdminToken(token);
+    setCurrentUser(user);
     setActiveTab('dashboard');
   };
 
   // Handle logout
   const handleLogout = () => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(USER_STORAGE_KEY);
     setAdminToken(null);
+    setCurrentUser(null);
     setSelectedVehicle(null);
     setBookingVehicle(null);
   };
