@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
 export interface AuthenticatedUser {
   userId: string;
   email: string;
-  role: "RENTER" | "FLEET_ADMIN" | "SUPER_ADMIN";
+  role: "SUPER_ADMIN" | "AGENCY_MANAGER" | "FLEET_ADMIN" | "RENTER";
   branchIds: string[]; // Branches this Fleet Admin is assigned to
 }
 
@@ -44,7 +44,7 @@ export const authenticateToken = (
 };
 
 export const requireRole = (
-  roles: Array<"RENTER" | "FLEET_ADMIN" | "SUPER_ADMIN" | "AGENCY_MANAGER">,
+  roles: Array<"SUPER_ADMIN" | "AGENCY_MANAGER" | "FLEET_ADMIN" | "RENTER">,
 ) => {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user || !roles.includes(req.user.role)) {

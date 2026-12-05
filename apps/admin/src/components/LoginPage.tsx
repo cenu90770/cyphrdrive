@@ -7,8 +7,7 @@ import {
   ArrowRight, 
   ShieldCheck, 
   AlertCircle, 
-  Sparkles, 
-  KeyRound 
+  Sparkles,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
@@ -40,8 +39,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       });
 
       // Role Check (NFR-2.4)
-      if (data.user.role !== 'FLEET_ADMIN' && data.user.role !== 'SUPER_ADMIN') {
-        throw new Error('Access denied: You must be a Fleet Administrator to access this workspace.');
+      const allowedRoles = ["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"];
+      if (!allowedRoles.includes(data.user.role)) {
+        throw new Error('Access denied: You must have administrative privileges to access the workspace.')
       }
 
       // Check if MFA is required on the admin account
@@ -242,17 +242,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         )}
 
         {/* Quick Demo Credentials Autofill Pill */}
-        <div className="mt-6 pt-6 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-          <span className="flex items-center">
-            <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-500" /> Demo Admin:
+        <div className="mt-6 pt-6 border-t border-slate-100 space-y-2 text-[11px] text-slate-500">
+          <span className="flex items-center font-semibold text-slate-700">
+            <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-500" /> Quick Demo Personas:
           </span>
-          <button
-            type="button"
-            onClick={fillDemoCredentials}
-            className="font-mono font-bold text-blue-600 hover:underline bg-blue-50 px-2 py-0.5 rounded"
-          >
-            fleet.admin@cyphrdrive.io
-          </button>
+          <div className="flex space-x-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEmail('agency.manager@cyphrdrive.io');
+                setPassword('Password123!');
+                setErrorMessage(null);
+              }}
+              className="font-mono font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg transition"
+            >
+              agency.manager@cyphrdrive.io
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEmail('fleet.admin@cyphrdrive.io');
+                setPassword('Password123!');
+                setErrorMessage(null);
+              }}
+              className="font-mono font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition"
+            >
+              fleet.admin@cyphrdrive.io
+            </button>
+          </div>
         </div>
 
       </div>

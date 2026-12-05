@@ -62,126 +62,126 @@ app.get(
 app.get(
   "/api/v1/admin/fleet/vehicles",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getFleetVehicles,
 );
 
 app.post(
   "/api/v1/admin/fleet/vehicles",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.createVehicle,
 );
 
 app.get(
   "/api/v1/admin/fleet/generate-ref",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getNextVehicleRef,
 );
 
 app.get(
   "/api/v1/admin/fleet/live-map",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getLiveFleetMap,
 );
 
 app.post(
   "/api/v1/admin/fleet/:vehicleId/command",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.dispatchCommand,
 );
 
 app.get(
   "/api/v1/admin/customers/search",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.searchCustomers,
 );
 
 app.post(
   "/api/v1/admin/bookings",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.createAdminBooking,
 );
 
 app.get(
   "/api/v1/admin/bookings",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getAdminBookings,
 );
 
 app.post(
   "/api/v1/admin/bookings/:id/handover",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.handoverVehicle,
 );
 
 app.post(
   "/api/v1/admin/bookings/:id/return",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.processReturnInspection,
 );
 
 app.get(
   "/api/v1/admin/fleet/:vehicleId/trajectory",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getVehicleTrajectory,
 );
 
 app.get(
   "/api/v1/admin/dashboard/kpis",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getDashboardKpis,
 );
 
 app.get(
   "/api/v1/admin/analytics/reports",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getAnalyticsReports,
 );
 
 app.get(
   "/api/v1/admin/settings/branch",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getBranchSettings,
 );
 
 app.put(
   "/api/v1/admin/settings/branch",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.updateBranchSettings,
 );
 
 app.get(
   "/api/v1/admin/notifications",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getNotifications,
 );
 
 app.put(
   "/api/v1/admin/notifications/:id/read",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.markNotificationRead,
 );
 
 app.put(
   "/api/v1/admin/notifications/mark-all-read",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.markAllNotificationsRead,
 );
 
@@ -189,21 +189,21 @@ app.put(
 app.get(
   "/api/v1/admin/branches/network",
   authenticateToken,
-  requireRole(["AGENCY_MANAGER", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER"]),
   BranchController.getNetworkBranches,
 );
 
 app.post(
   "/api/v1/admin/branches",
   authenticateToken,
-  requireRole(["AGENCY_MANAGER", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER"]),
   BranchController.createBranch,
 );
 
 app.put(
   "/api/v1/admin/branches/:id",
   authenticateToken,
-  requireRole(["AGENCY_MANAGER", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER"]),
   BranchController.updateBranch,
 );
 
@@ -211,28 +211,28 @@ app.put(
 app.get(
   "/api/v1/admin/catalog/makes",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   CatalogController.getMakes,
 );
 
 app.get(
   "/api/v1/admin/catalog/models",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   CatalogController.getModels,
 );
 
 app.get(
   "/api/v1/admin/catalog/specs",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   CatalogController.getSpecifications,
 );
 
 app.get(
   "/api/v1/admin/catalog/vehicle-image",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   CatalogController.getVehicleImage,
 );
 
@@ -253,6 +253,6 @@ app.use(
 app.post(
   "/api/v1/admin/fleet/import-csv",
   authenticateToken,
-  requireRole(["FLEET_ADMIN", "SUPER_ADMIN"]),
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.importFleetCsv,
 );
