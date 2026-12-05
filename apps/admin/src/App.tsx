@@ -166,6 +166,7 @@ export default function App() {
         <AdminHeader 
           breadcrumbs={getBreadcrumbs()} 
           adminToken={adminToken}
+          user={currentUser}
           onNavigateToBooking={() => setActiveTab('booking')}
           onNavigateToTracking={() => setActiveTab('tracking')}
           onNavigateToSettings={() => setActiveTab('settings')}

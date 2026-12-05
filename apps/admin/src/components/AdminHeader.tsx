@@ -7,6 +7,7 @@ import { apiRequest } from '../lib/api';
 interface HeaderProps {
   breadcrumbs: string[];
   adminToken?: string | null;
+  user?: any;
   onNavigateToBooking?: () => void;
   onNavigateToTracking?: () => void;
   onNavigateToSettings?: () => void;
@@ -16,6 +17,7 @@ interface HeaderProps {
 export const AdminHeader: React.FC<HeaderProps> = ({
   breadcrumbs,
   adminToken,
+  user,
   onNavigateToBooking,
   onNavigateToTracking,
   onNavigateToSettings,
@@ -29,13 +31,20 @@ export const AdminHeader: React.FC<HeaderProps> = ({
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   
   // Default User State matching Wireframe Page 5 & Database Seed
-  const [userProfile] = useState<UserProfile>({
-    name: 'Marcus Lindner',
-    email: 'fleet.admin@cyphrdrive.io',
-    role: 'FLEET_ADMIN',
-    branchName: 'Tunis-Carthage Airport Hub',
-    branchCode: 'TUN-AIRPORT',
-  });
+  // const [userProfile] = useState<UserProfile>({
+  //   name: 'Marcus Lindner',
+  //   email: 'fleet.admin@cyphrdrive.io',
+  //   role: 'FLEET_ADMIN',
+  //   branchName: 'Tunis-Carthage Airport Hub',
+  //   branchCode: 'TUN-AIRPORT',
+  // });
+  const activeUserProfile: UserProfile = {
+    name: user ? `${user.firstName}${user.lastName}` : 'n.a.',
+    email: user ? user.email : 'n.a.',
+    role: user ? user.role : 'n.a.',
+    branchName: user?.role === 'AGENCY_MANAGER' ? 'All Regional Hubs (Agency Network)' : 'n.a.',
+    branchCode: user?.role === 'AGENCY_MANAGER' ? 'HQ-BRANCH' : 'n.a.',
+  };
 
   const headerRef = useRef<HTMLDivElement>(null);
 
@@ -196,7 +205,7 @@ export const AdminHeader: React.FC<HeaderProps> = ({
           {/* User Menu Dropdown */}
           {userMenuOpen && (
             <UserMenuDropdown
-              user={userProfile}
+              user={activeUserProfile}
               onClose={() => setUserMenuOpen(false)}
               onNavigateToSettings={() => {
                 setUserMenuOpen(false);
@@ -208,6 +217,7 @@ export const AdminHeader: React.FC<HeaderProps> = ({
               }}
             />
           )}
+
         </div>
 
       </div>
