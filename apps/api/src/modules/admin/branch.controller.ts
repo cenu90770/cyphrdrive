@@ -87,16 +87,23 @@ export class BranchController {
         return;
       }
 
+      // Automatically generate unique code if not provided
+      const finalCode =
+        code && code.trim().length > 0
+          ? code.toUpperCase().trim()
+          : await BranchController.generateUniqueBranchCode(name, city);
+
       const insertQuery = `
         INSERT INTO branches (
           name, code, address, city, country, location, contact_phone, contact_email, capacity, operating_hours
         ) VALUES (
           $1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10, $11
-        ) RETURNING id, name, code;`;
+        ) RETURNING id, name, code;
+      `;
 
       const result = await pool.query(insertQuery, [
         name,
-        code.toUpperCase().trim(),
+        finalCode, // clean platform-generated unique code
         address,
         city,
         country,
