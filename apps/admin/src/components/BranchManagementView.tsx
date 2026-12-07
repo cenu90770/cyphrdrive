@@ -309,8 +309,8 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
                 </div>
               </div>
 
-              <div>
-                <label className="block text-slate-600 font-bold mb-1">Address & City</label>
+<div>
+                <label className="block text-slate-600 font-bold mb-1">City & Coordinates Preset</label>
                 <div className="grid grid-cols-3 gap-2">
                   <input
                     required
@@ -319,13 +319,34 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
                     value={form.address}
                     onChange={(e) => setForm({ ...form, address: e.target.value })}
                   />
-                  <input
-                    required
-                    placeholder="City"
-                    className="border rounded-xl p-2.5 bg-slate-50 font-medium"
+                  {/* City Preset with Auto-Geocoding */}
+                  <select
+                    className="border rounded-xl p-2.5 bg-white font-medium"
                     value={form.city}
-                    onChange={(e) => setForm({ ...form, city: e.target.value })}
-                  />
+                    onChange={(e) => {
+                      const city = e.target.value;
+                      const presets: Record<string, { lat: number; lon: number }> = {
+                        Tunis: { lat: 36.8520, lon: 10.2280 },
+                        Sousse: { lat: 35.8920, lon: 10.5982 },
+                        Djerba: { lat: 33.8075, lon: 10.9925 },
+                        Sfax: { lat: 34.7406, lon: 10.7603 },
+                        Monastir: { lat: 35.7643, lon: 10.8113 },
+                      };
+                      const coords = presets[city] || presets.Tunis;
+                      setForm({
+                        ...form,
+                        city,
+                        latitude: coords.lat,
+                        longitude: coords.lon,
+                      });
+                    }}
+                  >
+                    <option value="Tunis">Tunis</option>
+                    <option value="Sousse">Sousse</option>
+                    <option value="Djerba">Djerba</option>
+                    <option value="Sfax">Sfax</option>
+                    <option value="Monastir">Monastir</option>
+                  </select>
                 </div>
               </div>
 
