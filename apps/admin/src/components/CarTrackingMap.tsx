@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import L from 'leaflet';
-// @ts-ignore Leaflet's stylesheet is loaded by the bundler, not TypeScript.
+// @ts-expect-error Leaflet CSS is loaded by the bundler; it has no TypeScript declarations.
 import 'leaflet/dist/leaflet.css';
 import { 
   RefreshCw, 
@@ -9,9 +9,25 @@ import {
   Lock, 
   Unlock, 
   MapPin, 
-  Gauge 
+  Gauge, 
+  Building2, 
+  Layers 
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
+
+interface BranchMarkerData {
+  id: string;
+  name: string;
+  code: string;
+  address: string;
+  city: string;
+  phone: string;
+  capacity: number;
+  latitude: number;
+  longitude: number;
+  totalVehicles: number;
+  availableVehicles: number;
+}
 
 export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -19,24 +35,27 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
   const carMarkerRef = useRef<L.Marker | null>(null);
   const polylineRef = useRef<L.Polyline | null>(null);
   const waypointLayerRef = useRef<L.LayerGroup | null>(null);
+  const branchLayerRef = useRef<L.LayerGroup | null>(null);
 
   const [loading, setLoading] = useState<boolean>(false);
+  const [showBranches, setShowBranches] = useState<boolean>(true);
+  const [branches, setBranches] = useState<BranchMarkerData[]>([]);
 
-  // Chronological Route: START at Les Berges du Lac II -> END at Borj Louzir (Current Location)
+  // Chronological Route: START at Les Berges du Lac II -> END at Borj Louzir
   const CHRONOLOGICAL_TUNIS_TRAJECTORY: [number, number][] = [
-    [36.8375, 10.2450], // Point 0 (START): Les Berges du Lac II (Departure / Origin)
-    [36.8420, 10.2580], // Point 1: Ain Zaghouan
-    [36.8470, 10.2520], // Point 2: Near Carthage
-    [36.8520, 10.2460], // Point 3: El Aouina
-    [36.8580, 10.2410], // Point 4: North Airport bypass
-    [36.8640, 10.2350], // Point 5: La Soukra
-    [36.8660, 10.2260], // Point 6: Ennasr cross
-    [36.8685, 10.2150], // Point 7: Chotrana
-    [36.8670, 10.2070], // Point 8: Ariana East
-    [36.8655, 10.1980], // Point 9 (CURRENT): Borj Louzir / Ariana (Last Emitted Position)
+    [36.8375, 10.2450], // Origin (Lac II Depot)
+    [36.8420, 10.2580], // Ain Zaghouan
+    [36.8470, 10.2520], // Near Carthage
+    [36.8520, 10.2460], // El Aouina
+    [36.8580, 10.2410], // Airport bypass
+    [36.8640, 10.2350], // La Soukra
+    [36.8660, 10.2260], // Ennasr cross
+    [36.8685, 10.2150], // Chotrana
+    [36.8670, 10.2070], // Ariana East
+    [36.8655, 10.1980], // Current: Borj Louzir (Ariana)
   ];
 
-  // Active Vehicle State (Last emitted position at Borj Louzir)
+  // Active Vehicle State
   const [vehicleState, setVehicleState] = useState({
     id: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
     brand: 'MG',
@@ -68,9 +87,9 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
       maxZoom: 18,
     }).addTo(map);
 
-    // Initial Dotted Green Trajectory Line (from Lac II to Borj Louzir)
+    // Initial Dotted Green Trajectory
     const polyline = L.polyline(CHRONOLOGICAL_TUNIS_TRAJECTORY, {
-      color: '#10B981', // Tailwind Emerald-500
+      color: '#10B981',
       weight: 4,
       dashArray: '6, 12',
       lineCap: 'round',
@@ -80,6 +99,10 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
     // Layer Group for Waypoint Dots
     const waypointGroup = L.layerGroup().addTo(map);
     waypointLayerRef.current = waypointGroup;
+
+    // Layer Group for Agency Branch Hubs
+    const branchGroup = L.layerGroup().addTo(map);
+    branchLayerRef.current = branchGroup;
 
     // Green Waypoint Dots along the route
     const dotIcon = L.divIcon({
@@ -93,32 +116,7 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
       L.marker(coords, { icon: dotIcon }).addTo(waypointGroup);
     });
 
-    // 2. RED ORIGIN PIN AT START POINT: Les Berges du Lac II
-    const redOriginPinIcon = L.divIcon({
-      className: '',
-      html: `
-        <div style="position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer;">
-          <div style="width: 32px; height: 32px; border-radius: 50%; background-color: #dc2626; border: 2px solid #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white;">
-            <svg style="width: 16px; height: 16px; fill: currentColor;" viewBox="0 0 24 24">
-              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/>
-            </svg>
-          </div>
-        </div>
-      `,
-      iconSize: [32, 32],
-      iconAnchor: [16, 32],
-      popupAnchor: [0, -32],
-    });
-
-    const originMarker = L.marker([36.8375, 10.2450], { icon: redOriginPinIcon }).addTo(map);
-    originMarker.bindPopup(`
-      <div style="font-size: 11px; font-weight: bold; padding: 2px;">
-        <span style="color: #dc2626;">● Trip Origin / Departure</span><br/>
-        Les Berges du Lac II, Tunis
-      </div>
-    `);
-
-    // 3. CAR MARKER AT LAST EMITTED LOCATION: Borj Louzir
+    // Custom Car Pin Icon (Page 4)
     const carIcon = L.divIcon({
       className: '',
       html: `
@@ -158,7 +156,6 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
       </div>
     `;
 
-    // Last Emitted Marker at Borj Louzir (Ariana)
     const carMarker = L.marker([36.8655, 10.1980], { icon: carIcon }).addTo(map);
     carMarker.bindPopup(popupHtml, { autoPan: false, closeButton: false }).openPopup();
     carMarkerRef.current = carMarker;
@@ -179,7 +176,99 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
     };
   }, []);
 
-  // 2. Poll Live Telemetry & Chronological Trajectory
+  // 2. Fetch Active Agency Branches and Render on Map
+  const fetchBranchLocations = useCallback(async () => {
+    try {
+      const data = await apiRequest<{ branches: BranchMarkerData[] }>(
+        '/admin/fleet/branches',
+        {},
+        adminToken
+      );
+
+      setBranches(data.branches);
+
+      if (branchLayerRef.current) {
+        branchLayerRef.current.clearLayers();
+
+        data.branches.forEach((branch) => {
+          // Custom Agency Hub Pin (Purple-Red Gradient Pin with Building Icon)
+          const hubIcon = L.divIcon({
+            className: '',
+            html: `
+              <div style="position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+                <div style="width: 36px; height: 36px; border-radius: 50%; background-color: #7e22ce; border: 3px solid #ffffff; box-shadow: 0 4px 14px rgba(126, 34, 206, 0.4); display: flex; align-items: center; justify-content: center; color: white;">
+                  <svg style="width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2;" viewBox="0 0 24 24">
+                    <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/>
+                    <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>
+                    <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>
+                    <path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>
+                  </svg>
+                </div>
+                <div style="position: absolute; bottom: -5px; width: 8px; height: 8px; background-color: #7e22ce; transform: rotate(45deg);"></div>
+              </div>
+            `,
+            iconSize: [36, 36],
+            iconAnchor: [18, 36],
+            popupAnchor: [0, -36],
+          });
+
+          const branchPopupHtml = `
+            <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; width: 240px; padding: 4px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                <span style="font-size: 11px; font-weight: 800; background-color: #f3e8ff; color: #6b21a8; padding: 2px 6px; border-radius: 4px; font-family: monospace;">
+                  ${branch.code}
+                </span>
+                <span style="font-size: 10px; font-weight: bold; color: #0d9488;">● ACTIVE HUB</span>
+              </div>
+              <div style="font-size: 13px; font-weight: 900; color: #0f172a; margin-bottom: 2px; line-height: 1.2;">
+                ${branch.name}
+              </div>
+              <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">
+                📍 ${branch.address}, ${branch.city}
+              </div>
+              <div style="padding-top: 8px; border-top: 1px solid #f1f5f9; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 10px;">
+                <div style="background: #f8fafc; padding: 4px 6px; border-radius: 6px;">
+                  <span style="color: #64748b; display: block;">Capacity:</span>
+                  <strong style="color: #0f172a; font-size: 11px;">${branch.totalVehicles} / ${branch.capacity} Bays</strong>
+                </div>
+                <div style="background: #f8fafc; padding: 4px 6px; border-radius: 6px;">
+                  <span style="color: #64748b; display: block;">Ready to Rent:</span>
+                  <strong style="color: #0d9488; font-size: 11px;">${branch.availableVehicles} Cars</strong>
+                </div>
+              </div>
+              <div style="margin-top: 6px; font-size: 10px; color: #475569; font-family: monospace;">
+                📞 ${branch.phone}
+              </div>
+            </div>
+          `;
+
+          const branchMarker = L.marker([branch.latitude, branch.longitude], { icon: hubIcon });
+          branchMarker.bindPopup(branchPopupHtml, { autoPan: false });
+          branchMarker.addTo(branchLayerRef.current!);
+        });
+      }
+    } catch (err: any) {
+      console.warn('[CarTrackingMap] Could not load branch map markers:', err.message);
+    }
+  }, [adminToken]);
+
+  useEffect(() => {
+    fetchBranchLocations();
+  }, [fetchBranchLocations]);
+
+  // Toggle Branch Layer Visibility
+  const toggleBranchVisibility = () => {
+    if (!mapInstanceRef.current || !branchLayerRef.current) return;
+    if (showBranches) {
+      mapInstanceRef.current.removeLayer(branchLayerRef.current);
+      setShowBranches(false);
+    } else {
+      mapInstanceRef.current.addLayer(branchLayerRef.current);
+      setShowBranches(true);
+    }
+  };
+
+  // 3. Poll Live Vehicle Telemetry & Trajectory
   const syncLiveData = useCallback(async () => {
     try {
       const liveRes = await apiRequest<{ fleet: any[] }>('/admin/fleet/live-map', {}, adminToken);
@@ -201,12 +290,10 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
           doorsLocked: liveCar.doorsLocked,
         }));
 
-        // Move car marker dynamically to latest emitted coordinates
         if (carMarkerRef.current && isTunisiaRegion) {
           carMarkerRef.current.setLatLng([targetLat, targetLon]);
         }
 
-        // Fetch chronological trajectory from TimescaleDB (Lac II -> Borj Louzir)
         const trajectoryRes = await apiRequest<{ coordinates: [number, number][] }>(
           `/admin/fleet/${liveCar.vehicleId}/trajectory`,
           {},
@@ -237,9 +324,7 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
           }
         }
       }
-    } catch (e) {
-      // Preserve current trajectory
-    }
+    } catch (e) {}
   }, [adminToken]);
 
   useEffect(() => {
@@ -276,21 +361,38 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
           </span>
         </div>
 
-        <button
-          onClick={() => {
-            setLoading(true);
-            syncLiveData().finally(() => setLoading(false));
-          }}
-          className="p-2 border border-slate-200 bg-white rounded-xl hover:bg-slate-50 text-slate-600 shadow-sm transition"
-          title="Refresh GPS positions"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+        {/* Top Controls: Branch Layer Toggle & Refresh */}
+        <div className="flex items-center space-x-3">
+          <button
+            onClick={toggleBranchVisibility}
+            className={`px-3 py-2 border rounded-xl text-xs font-bold flex items-center transition shadow-sm ${
+              showBranches
+                ? 'bg-purple-50 border-purple-200 text-purple-800'
+                : 'bg-white border-slate-200 text-slate-500'
+            }`}
+          >
+            <Building2 className="w-4 h-4 mr-1.5 text-purple-600" />
+            {showBranches ? `Agency Hubs (${branches.length})` : 'Show Hubs'}
+          </button>
+
+          <button
+            onClick={() => {
+              setLoading(true);
+              fetchBranchLocations();
+              syncLiveData().finally(() => setLoading(false));
+            }}
+            className="p-2 border border-slate-200 bg-white rounded-xl hover:bg-slate-50 text-slate-600 shadow-sm transition"
+            title="Refresh GPS positions"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-3xl p-3 shadow-sm h-[720px] relative overflow-hidden">
         <div ref={mapContainerRef} className="h-full w-full rounded-2xl" />
 
+        {/* Floating Telematics Dashboard Drawer */}
         <div className="absolute bottom-6 left-6 right-6 z-[1000] pointer-events-none">
           <div className="max-w-2xl bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl p-4 shadow-2xl pointer-events-auto flex items-center justify-between">
             <div className="flex items-center space-x-3">
