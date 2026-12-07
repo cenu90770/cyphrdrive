@@ -70,7 +70,7 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
     city: 'Tunis',
     phone: '+216 71 ',
     email: '',
-    capacity: 50,
+    capacity: 20,
     latitude: 36.8520,
     longitude: 10.2280,
   });
@@ -302,46 +302,7 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
             </div>
 
             <form onSubmit={handleCreateBranch} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-slate-600 font-bold mb-1">Branch Name</label>
-                <input
-                  required
-                  placeholder="e.g. Tunis-Airport Hub"
-                  className="w-full border rounded-xl p-2.5 bg-white font-medium focus:ring-2 focus:ring-purple-600 outline-none transition"
-                  value={form.name}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {/* Platform-Generated Branch Code (Read-Only) */}
-                <div>
-                  <label className="block text-slate-600 font-bold mb-1 flex items-center justify-between">
-                    <span>Branch Code</span>
-                    <span className="text-[9px] text-purple-700 bg-purple-100 font-extrabold px-1.5 py-0.2 rounded uppercase">
-                      Auto-Generated
-                    </span>
-                  </label>
-                  <div className="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-50 font-mono font-bold text-slate-900 select-all flex items-center justify-between">
-                    <span className={form.code ? 'text-purple-700 font-black' : 'text-slate-400 font-normal text-xs'}>
-                      {form.code || 'Derived from name'}
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-bold mb-1">Bay Capacity</label>
-                  <input
-                    required
-                    type="number"
-                    min="1"
-                    className="w-full border rounded-xl p-2.5 bg-white font-bold"
-                    value={form.capacity}
-                    onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
-                  />
-                </div>
-              </div>
-              
+              {/* Branch Location */}
               <div>
                 <label className="block text-slate-600 font-bold mb-1">City & Coordinates Preset</label>
                 <div className="grid grid-cols-3 gap-2">
@@ -380,6 +341,48 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
                     <option value="Sfax">Sfax</option>
                     <option value="Monastir">Monastir</option>
                   </select>
+                </div>
+              </div>
+
+              {/* Branch Name */}
+              <div>
+                <label className="block text-slate-600 font-bold mb-1">Branch Name</label>
+                <input
+                  required
+                  placeholder="e.g. Tunis-Airport Hub"
+                  className="w-full border rounded-xl p-2.5 bg-white font-medium focus:ring-2 focus:ring-purple-600 outline-none transition"
+                  value={form.name}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {/* Platform-Generated Branch Code (Read-Only) */}
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1 flex items-center justify-between">
+                    <span>Branch Code</span>
+                    <span className="text-[9px] text-purple-700 bg-purple-100 font-extrabold px-1.5 py-0.2 rounded uppercase">
+                      Auto-Generated
+                    </span>
+                  </label>
+                  <div className="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-50 font-mono font-bold text-slate-900 select-all flex items-center justify-between">
+                    <span className={form.code ? 'text-purple-700 font-black' : 'text-slate-400 font-normal text-xs'}>
+                      {form.code || 'Derived from name'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Branch Capacity */}
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Capacity</label>
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    className="w-full border rounded-xl p-2.5 bg-white font-bold"
+                    value={form.capacity}
+                    onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
+                  />
                 </div>
               </div>
 
