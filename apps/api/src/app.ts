@@ -58,7 +58,14 @@ app.get(
   BookingController.getMyBookings,
 );
 
-// --- PROTECTED FLEET ADMIN & SUPER ADMIN ROUTES (FR-11.1, FR-8.1, FR-12) ---
+// --- PROTECTED FLEET ADMIN & SUPER ADMIN ROUTES (FR-11.1, FR-8.1, FR-12)
+
+app.get(
+  "/api/v1/admin/fleet/branches",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
+  AdminController.getBranchLocations,
+);
 app.get(
   "/api/v1/admin/fleet/vehicles",
   authenticateToken,
