@@ -6,6 +6,59 @@ import { runFleetCsvImport } from "./csv-import.service";
 
 export class AdminController {
   /**
+   * GET /api/v1/admin/fleet/branches
+   * Returns active branch locations with coordinates, fleet capacity, and inventory metrics
+   */
+  public static async getBranchLocations(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const query = `
+        SELECT 
+          b.id,
+          b.name,
+          b.code,
+          b.address,
+          b.city,
+          b.contact_phone as phone,
+          b.capacity,
+          b.status,
+          ROUND(ST_Y(b.location::geometry)::numeric, 4) as latitude,
+          ROUND(ST_X(b.location::geometry)::numeric, 4) as longitude,
+          COUNT(DISTINCT v.id)::int as total_vehicles,
+          COUNT(DISTINCT CASE WHEN v.status = 'AVAILABLE' THEN v.id END)::int as available_vehicles
+        FROM branches b
+        LEFT JOIN vehicles v ON b.id = v.branch_id
+        WHERE b.status = 'ACTIVE'
+        GROUP BY b.id
+        ORDER BY b.created_at ASC;
+      `;
+
+      const result = await pool.query(query);
+
+      res.status(200).json({
+        count: result.rowCount,
+        branches: result.rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          code: r.code,
+          address: r.address,
+          city: r.city,
+          phone: r.phone,
+          capacity: r.capacity,
+          latitude: parseFloat(r.latitude),
+          longitude: parseFloat(r.longitude),
+          totalVehicles: r.total_vehicles,
+          availableVehicles: r.available_vehicle,
+        })),
+      });
+    } catch (err: any) {
+      console.error("[AdminController] Get Branch Locations Error:", err);
+      res.status(500).json({ error: err.message });
+    }
+  }
+  /**
    * GET /api/v1/admin/fleet/vehicles
    * Returns all vehicles for the admin's assigned branches with specs and metrics
    */
