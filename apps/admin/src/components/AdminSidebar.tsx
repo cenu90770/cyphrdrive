@@ -38,10 +38,18 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ activeTab, userRole, onSe
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   ];
 
-  // Exclusively add Branch Management for Agency Managers
-  const navItems: NavItem[] = isAgencyManager
-    ? [...baseNavItems, { id: 'branches', label: 'Branch Management (Agency)', icon: Building2 }]
-    : baseNavItems;
+  // Exclusively add Branch Management for Agency Managers  
+  const branchNavItem: NavItem = {
+    id: 'branches',
+    label: 'Hub Network',
+    icon: Building2
+  }
+
+  if (isAgencyManager) {
+    baseNavItems.splice(1, 0, branchNavItem);
+  }
+
+  const navItems: NavItem[] = baseNavItems;
 
   return (
     <aside className="w-16 bg-white border-r border-slate-200 flex flex-col items-center py-4 justify-between h-screen fixed left-0 top-0 z-40 select-none">
