@@ -302,11 +302,11 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
             </div>
 
             <form onSubmit={handleCreateBranch} className="space-y-4 text-xs">
-<div>
+              <div>
                 <label className="block text-slate-600 font-bold mb-1">Branch Name</label>
                 <input
                   required
-                  placeholder="e.g. Djerba Midoun Hub"
+                  placeholder="e.g. Tunis-Airport Hub"
                   className="w-full border rounded-xl p-2.5 bg-white font-medium focus:ring-2 focus:ring-purple-600 outline-none transition"
                   value={form.name}
                   onChange={(e) => handleNameChange(e.target.value)}
