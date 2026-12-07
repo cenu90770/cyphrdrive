@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import L from 'leaflet';
-// @ts-expect-error Leaflet CSS is loaded by the bundler; it has no TypeScript declarations.
+// @ts-expect-error Leaflet's stylesheet has no module declaration in this project.
 import 'leaflet/dist/leaflet.css';
 import { 
   RefreshCw, 
@@ -11,7 +11,8 @@ import {
   MapPin, 
   Gauge, 
   Building2, 
-  Layers 
+  Layers,
+  Compass
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
@@ -96,11 +97,9 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
     }).addTo(map);
     polylineRef.current = polyline;
 
-    // Layer Group for Waypoint Dots
     const waypointGroup = L.layerGroup().addTo(map);
     waypointLayerRef.current = waypointGroup;
 
-    // Layer Group for Agency Branch Hubs
     const branchGroup = L.layerGroup().addTo(map);
     branchLayerRef.current = branchGroup;
 
@@ -116,7 +115,7 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
       L.marker(coords, { icon: dotIcon }).addTo(waypointGroup);
     });
 
-    // Custom Car Pin Icon (Page 4)
+    // Custom Car Pin Icon
     const carIcon = L.divIcon({
       className: '',
       html: `
@@ -191,7 +190,7 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
         branchLayerRef.current.clearLayers();
 
         data.branches.forEach((branch) => {
-          // Custom Agency Hub Pin (Purple-Red Gradient Pin with Building Icon)
+          // Purple-indigo pin marker for agency hubs
           const hubIcon = L.divIcon({
             className: '',
             html: `
@@ -248,13 +247,26 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
         });
       }
     } catch (err: any) {
-      console.warn('[CarTrackingMap] Could not load branch map markers:', err.message);
+      console.warn('[CarTrackingMap] Could not load branch markers:', err.message);
     }
   }, [adminToken]);
 
   useEffect(() => {
     fetchBranchLocations();
   }, [fetchBranchLocations]);
+
+  // Jump camera directly to selected hub
+  const handleFocusHub = (branch: BranchMarkerData) => {
+    if (!mapInstanceRef.current) return;
+    mapInstanceRef.current.flyTo([branch.latitude, branch.longitude], 13, { duration: 1.5 });
+  };
+
+  // Zoom out to fit ALL hubs across Tunisia (Tunis -> Sousse -> Djerba)
+  const handleFitAllHubs = () => {
+    if (!mapInstanceRef.current || branches.length === 0) return;
+    const bounds = L.latLngBounds(branches.map((b) => [b.latitude, b.longitude]));
+    mapInstanceRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 });
+  };
 
   // Toggle Branch Layer Visibility
   const toggleBranchVisibility = () => {
@@ -361,8 +373,35 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
           </span>
         </div>
 
-        {/* Top Controls: Branch Layer Toggle & Refresh */}
-        <div className="flex items-center space-x-3">
+        {/* Top Controls: Branch Focus Selector & Fit Network */}
+        <div className="flex items-center space-x-2">
+          {/* Quick Focus Dropdown */}
+          <select
+            onChange={(e) => {
+              const b = branches.find((item) => item.id === e.target.value);
+              if (b) handleFocusHub(b);
+            }}
+            className="border border-slate-200 bg-white px-3 py-2 rounded-xl text-xs font-bold text-slate-700 shadow-sm cursor-pointer hover:bg-slate-50"
+            defaultValue=""
+          >
+            <option value="" disabled>Focus on Hub...</option>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                📍 {b.name} ({b.city})
+              </option>
+            ))}
+          </select>
+
+          {/* Fit All Hubs Across Tunisia */}
+          <button
+            onClick={handleFitAllHubs}
+            className="px-3 py-2 border border-slate-200 bg-white hover:bg-slate-50 rounded-xl text-xs font-bold text-slate-700 flex items-center shadow-sm transition"
+            title="Zoom out to show entire agency network across Tunisia"
+          >
+            <Compass className="w-4 h-4 mr-1.5 text-blue-600" /> View All Hubs
+          </button>
+
+          {/* Hub Layer Toggle */}
           <button
             onClick={toggleBranchVisibility}
             className={`px-3 py-2 border rounded-xl text-xs font-bold flex items-center transition shadow-sm ${
@@ -372,7 +411,7 @@ export const CarTrackingMap: React.FC<{ adminToken: string }> = ({ adminToken })
             }`}
           >
             <Building2 className="w-4 h-4 mr-1.5 text-purple-600" />
-            {showBranches ? `Agency Hubs (${branches.length})` : 'Show Hubs'}
+            {showBranches ? `Hubs (${branches.length})` : 'Show Hubs'}
           </button>
 
           <button
