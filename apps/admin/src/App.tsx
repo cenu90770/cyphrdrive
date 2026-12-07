@@ -28,8 +28,19 @@ export default function App() {
   });
 
   const [currentUser, setCurrentUser] = useState<any>(() => {
-    const saved = localStorage.getItem(USER_STORAGE_KEY);
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem(USER_STORAGE_KEY);
+      // Guard against "[object] [object]" or any empty values
+      if (!saved || saved == '[object] [object]' || saved === 'undefined') {
+        localStorage.removeItem(USER_STORAGE_KEY);
+        return null;
+      }
+      return JSON.parse(saved);
+    } catch(e) {
+      // Auto-heal by removing corrupt localStorge key
+      localStorage.removeItem(USER_STORAGE_KEY);
+      return null;
+    }
   });
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -52,7 +63,9 @@ export default function App() {
   // Handle successful login
   const handleLoginSuccess = (token: string, user: any) => {
     localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    localStorage.setItem(USER_STORAGE_KEY, user);
+    if (user) {
+      localStorage.setItem(USER_STORAGE_KEY, typeof user === 'string' ? user: JSON.stringify(user));
+    }
     setAdminToken(token);
     setCurrentUser(user);
     setActiveTab('dashboard');
