@@ -163,10 +163,16 @@ export default function App() {
   // 2. IF LOGGED IN: Render Full Fleet Admin Workspace
   return (
     <div className="min-h-screen bg-slate-50 flex">
-      {/* 1. Left Sidebar Navigation */}
+{/* 1. Left Sidebar Navigation */}
       <AdminSidebar 
         activeTab={activeTab} 
+        userRole={currentUser?.role}
         onSelectTab={(tab) => {
+          // Guard against unauthorized branch access
+          if (tab === 'branches' && currentUser?.role !== 'AGENCY_MANAGER' && currentUser?.role !== 'SUPER_ADMIN') {
+            setActiveTab('dashboard');
+            return;
+          }
           setActiveTab(tab);
           setSelectedVehicle(null);
           setIsOnboarding(false);
@@ -216,8 +222,8 @@ export default function App() {
             />
           )}
           
-          {/* VIEW: AGENCY MANAGER BRANCH MANAGEMENT */}
-          {activeTab === 'branches' && adminToken && (
+          {/* VIEW: AGENCY MANAGER BRANCH MANAGEMENT (EXCLUSIVELY ROLE-GATED) */}
+          {activeTab === 'branches' && (currentUser?.role === 'AGENCY_MANAGER' || currentUser?.role === 'SUPER_ADMIN') && adminToken && (
             <BranchManagementView adminToken={adminToken} />
           )}
           
