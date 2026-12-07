@@ -171,4 +171,71 @@ export class BranchController {
       res.status(500).json({ error: err.message });
     }
   }
+
+  /**
+   * Helper: Generates a clean, unique branch code from branch name and city
+   */
+  public static async generateUniqueBranchCode(
+    name: string,
+    city?: string,
+  ): Promise<string> {
+    const cleanName = (name || "Branch").trim();
+
+    // Filter out common filler words (hub, branch, office, station, the)
+    const keywords = cleanName
+      .replace(/[^a-zA-Z0-9\s]/g, "")
+      .split(/\s+/)
+      .filter(
+        (w) =>
+          !["hub", "branch", "office", "station", "the"].includes(
+            w.toLowerCase(),
+          ),
+      );
+
+    let baseCode = "";
+    if (keywords.length >= 2) {
+      baseCode = `${keywords[0]}-${keywords[1]}`.toUpperCase().slice(0, 16);
+    } else if (keywords.length === 1) {
+      baseCode = city
+        ? `${city.replace(/[^a-zA-Z0-9]/g, "")}-${keywords[0]}`
+            .toUpperCase()
+            .slice(0, 16)
+        : keywords[0].toUpperCase().slice(0, 16);
+    } else {
+      baseCode = "BRANCH-01";
+    }
+
+    // Check PostgreSQL for code uniqueness
+    const existing = await pool.query(
+      `SELECT code FROM branches WHERE code LIKE $1 ORDER BY code DESC;`,
+      [`${baseCode}%`],
+    );
+
+    if (existing.rowCount === 0) {
+      return baseCode; // Unique code ready
+    }
+
+    // Append sequence suffix if already taken (e.g. DJERBA-MIDOUN-2)
+    const nextSeq = existing.rows.length + 1;
+    return `${baseCode}-${nextSeq}`;
+  }
+
+  /**
+   * GET /api/v1/admin/branches/generate-code?name=&city=
+   */
+  public static async getGeneratedBranchName(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { name = "", city = "" } = req.query;
+      const code = await BranchController.generateUniqueBranchCode(
+        name.toString(),
+        city.toString(),
+      );
+      res.status(200).json({ code });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
 }
