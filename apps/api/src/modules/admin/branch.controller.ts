@@ -230,7 +230,7 @@ export class BranchController {
   /**
    * GET /api/v1/admin/branches/generate-code?name=&city=
    */
-  public static async getGeneratedBranchName(
+  public static async getGeneratedBranchCode(
     req: Request,
     res: Response,
   ): Promise<void> {

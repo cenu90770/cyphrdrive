@@ -66,6 +66,7 @@ app.get(
   requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.getBranchLocations,
 );
+
 app.get(
   "/api/v1/admin/fleet/vehicles",
   authenticateToken,
@@ -212,6 +213,13 @@ app.put(
   authenticateToken,
   requireRole(["SUPER_ADMIN", "AGENCY_MANAGER"]),
   BranchController.updateBranch,
+);
+
+app.get(
+  "/api/v1/admin/branches/generate-code",
+  authenticateToken,
+  requireRole(["AGENCY_MANAGER", "SUPER_ADMIN"]),
+  BranchController.getGeneratedBranchCode,
 );
 
 // --- OEM VEHICLE CATALOG API ---
