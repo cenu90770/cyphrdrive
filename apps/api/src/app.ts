@@ -10,6 +10,7 @@ import { authenticateToken, requireRole } from "./middlewares/auth.middleware";
 import { AdminController } from "./modules/admin/admin.controller";
 import { CatalogController } from "./modules/catalog/catalog.conroller";
 import { BranchController } from "./modules/admin/branch.controller";
+import { SuperAdminController } from "./modules/super-admin/super-admin.controller";
 
 export const app = express();
 
@@ -270,4 +271,47 @@ app.post(
   authenticateToken,
   requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.importFleetCsv,
+);
+
+// --- SUPER ADMIN PLATFORM MANAGEMENT (STRICTLY ROLE-GATED) ---
+app.get(
+  "/api/v1/super/agencies",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.getAgencies,
+);
+
+app.post(
+  "/api/v1/super/agencies",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.createAgency,
+);
+
+app.put(
+  "/api/v1/super/agencies/:id/subscription",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.updateAgencySubscription,
+);
+
+app.get(
+  "/api/v1/super/catalog/models",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.getMasterCatalog,
+);
+
+app.post(
+  "/api/v1/super/catalog/models",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.createMasterModel,
+);
+
+app.get(
+  "/api/v1/super/metrics/global",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.getGlobalMetrics,
 );
