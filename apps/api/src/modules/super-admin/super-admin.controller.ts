@@ -65,6 +65,12 @@ export class SuperAdminController {
         return;
       }
 
+      // Automatically derive unique tenant code if not provided
+      const finalCode =
+        code && code.trim().length > 0
+          ? code.toUpperCase().trim()
+          : await SuperAdminController.generateUniqueTenantCode(name);
+
       const insertQuery = `
         INSERT INTO agencies (
           name, code, tax_id, contact_email, contact_phone, subscription_plan, max_vehicles, platform_commission_pct
@@ -74,13 +80,13 @@ export class SuperAdminController {
 
       const result = await pool.query(insertQuery, [
         name,
-        code,
+        finalCode, // Clean platform-assigned tenant code
         taxId,
-        contactEmail,
+        contactEmail.toLowerCase().trim(),
         contactPhone,
         subscriptionPlan,
-        maxVehicles,
-        platformCommissionPct,
+        parseInt(maxVehicles, 10),
+        parseFloat(platformCommissionPct),
       ]);
 
       // Audit Log (NFR-7.1)
