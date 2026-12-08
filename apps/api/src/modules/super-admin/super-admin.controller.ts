@@ -275,4 +275,73 @@ export class SuperAdminController {
       res.status(500).json({ error: err.message });
     }
   }
+
+  /**
+   * Helper: Generates a clean, unique tenant code from agency name (e.g. HERTZ-TN)
+   */
+  public static async generateUniqueTenantCode(
+    name: string,
+    suffix: string = "TN",
+  ): Promise<string> {
+    const cleanName = (name || "Agency").trim().toLowerCase();
+
+    // Remove common commercial filler words
+    const filteredWords = cleanName
+      .replace(/[^a-z0-9\s]/g, "")
+      .split(/\s+/)
+      .filter(
+        (w) =>
+          ![
+            "tunisia",
+            "tunisie",
+            "car",
+            "rental",
+            "rent",
+            "agency",
+            "sarl",
+            "sa",
+            "the",
+            "company",
+            "group",
+          ].includes(w),
+      );
+
+    const brandSlug =
+      filteredWords.length > 0
+        ? filteredWords[0].toUpperCase().slice(0, 14)
+        : "AGENCY";
+
+    const baseCode = `${brandSlug}-${suffix.toUpperCase()}`; // e.g. HERTZ-TN
+
+    // Check PostgreSQL for code uniqueness
+    const existing = await pool.query(
+      `SELECT code FROM agencies WHERE code LIKE $1 ORDER BY code DESC;`,
+      [`${baseCode}%`],
+    );
+
+    if (existing.rows.length === 0) {
+      return baseCode;
+    }
+
+    const nextSeq = existing.rows.length + 1;
+    return `${baseCode}-${nextSeq}`; // e.g. HERTZ-TN-2
+  }
+
+  /**
+   * GET /api/v1/super/agencies/generate-code?name=Hertz+Tunisia
+   */
+  public static async getGeneratedTenantCode(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { name = "" } = req.query;
+      const code = await SuperAdminController.generateUniqueTenantCode(
+        name.toString(),
+      );
+      res.status(200).json({ code });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
 }
