@@ -111,3 +111,49 @@ export const CRITICAL_DTC_MAP: Record<string, string> = {
   B0001: "Driver Airbag Circuit / Safety Restraint Failure",
   P0562: "System Voltage Low (Main Battery Discharge)",
 };
+
+// ============================================================================
+// 5. SUPER ADMIN PLATFORM MANAGEMENT CONTRACTS
+// ============================================================================
+export interface AgencyTenant {
+  id: string;
+  name: string;
+  code: string;
+  taxId: string;
+  contactEmail: string;
+  contactPhone: string;
+  subscriptionPlan: "STARTER" | "GROWTH" | "ENTERPRISE";
+  subscriptionStatus: "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED";
+  maxVehicles: number;
+  platformCommissionPct: number;
+  billingCycle: string;
+  branchCount: number;
+  totalVehicles: number;
+  activeVehicles: number;
+  createdAt: string;
+}
+
+export interface MasterVehicleModel {
+  id: string;
+  make: string;
+  model: string;
+  category: string;
+  transmission: string;
+  fuelType: string;
+  power: string;
+  cylinders: number;
+  doorCount: string;
+  seats: number;
+  studioPhotoUrl: string;
+  suggestedDailyRate: number;
+  isActive: boolean;
+}
+
+export interface GlobalPlatformMetrics {
+  totalAgencies: number;
+  activeAgencies: number;
+  globalFleetSize: number;
+  globalActiveRentals: number;
+  globalMonthlyRevenue: number;
+  platformCommissionMRR: string;
+}
