@@ -19,9 +19,31 @@ CREATE TYPE payment_type AS ENUM ('CARD', 'PRE_AUTH_HOLD', 'INCIDENTAL_CAPTURE',
 CREATE TYPE payment_status AS ENUM ('REQUIRES_PAYMENT_METHOD', 'AUTHORIZED', 'CAPTURED', 'FAILED', 'REFUNDED');
 CREATE TYPE inspection_type AS ENUM ('PICKUP', 'RETURN');
 
--- 3. Branches Table (FR-6.4, FR-6.6)
+-- 3. Agencies (Multi-Tenant Car Rental Companies)
+CREATE TABLE agencies (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name VARCHAR(150) NOT NULL,
+    code VARCHAR(30) UNIQUE NOT NULL,
+    tax_id VARCHAR(50) NOT NULL,
+    contact_email VARCHAR(150) UNIQUE NOT NULL,
+    contact_phone VARCHAR(50) NOT NULL,
+    logo_url TEXT,
+    subscription_plan VARCHAR(30) NOT NULL DEFAULT 'GROWTH',   -- 'STARTER', 'GROWTH', 'ENTERPRISE'
+    subscription_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE', -- 'TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED'
+    max_vehicles INT NOT NULL DEFAULT 50,
+    platform_commission_pct NUMERIC(4, 2) NOT NULL DEFAULT 3.50,
+    billing_cycle VARCHAR(20) NOT NULL DEFAULT 'MONTHLY',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_agencies_code ON agencies(code);
+CREATE INDEX idx_agencies_status ON agencies(subscription_status);
+
+-- 4. Branches Table (FR-6.4, FR-6.6)
 CREATE TABLE branches (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    agency_id UUID REFERENCES agencies(id) ON DELETE SET NULL, -- Multi-tenant link
     name VARCHAR(150) NOT NULL,
     code VARCHAR(30) UNIQUE NOT NULL,
     address TEXT NOT NULL,
@@ -31,15 +53,16 @@ CREATE TABLE branches (
     operating_hours JSONB NOT NULL DEFAULT '{"mon_fri": "08:00-20:00", "sat_sun": "09:00-18:00"}'::jsonb,
     contact_phone VARCHAR(50) NOT NULL,
     contact_email VARCHAR(150) NOT NULL,
-    capacity INT NOT NULL DEFAULT 50,              -- Parking bay capacity
-    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',  -- Branch operational status (ACTIVE, INACTIVE)
+    capacity INT NOT NULL DEFAULT 50,
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX idx_branches_location ON branches USING GIST (location);
+CREATE INDEX idx_branches_agency ON branches(agency_id);
 
--- 4. Users Table (FR-1, FR-12)
+-- 5. Users Table (FR-1, FR-12)
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     email VARCHAR(255) UNIQUE NOT NULL,
@@ -59,7 +82,7 @@ CREATE TABLE users (
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_role ON users(role);
 
--- 5. Fleet Admin Branch Allocations (FR-12.1 - Multi-branch RBAC/ABAC)
+-- 6. Fleet Admin Branch Allocations (FR-12.1 - Multi-branch RBAC/ABAC)
 CREATE TABLE fleet_admin_branches (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
@@ -67,7 +90,7 @@ CREATE TABLE fleet_admin_branches (
     PRIMARY KEY (user_id, branch_id)
 );
 
--- 6. Vehicles Table (FR-2, FR-6)
+-- 7. Vehicles Table (FR-2, FR-6)
 CREATE TABLE vehicles (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
@@ -96,7 +119,7 @@ CREATE INDEX idx_vehicles_branch_status ON vehicles(branch_id, status);
 CREATE INDEX idx_vehicles_category ON vehicles(category);
 CREATE INDEX idx_vehicles_price ON vehicles(base_daily_rate);
 
--- 7. Bookings Table (FR-3, FR-4)
+-- 8. Bookings Table (FR-3, FR-4)
 CREATE TABLE bookings (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     booking_reference VARCHAR(12) UNIQUE NOT NULL,
@@ -123,7 +146,7 @@ CREATE INDEX idx_bookings_vehicle_dates ON bookings(vehicle_id, start_time, end_
 CREATE INDEX idx_bookings_renter ON bookings(renter_id);
 CREATE INDEX idx_bookings_status ON bookings(status);
 
--- 8. Payment Transactions Table (FR-4)
+-- 9. Payment Transactions Table (FR-4)
 CREATE TABLE payment_transactions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     booking_id UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
@@ -139,7 +162,7 @@ CREATE TABLE payment_transactions (
 CREATE INDEX idx_payment_booking ON payment_transactions(booking_id);
 CREATE INDEX idx_payment_gateway_id ON payment_transactions(gateway_transaction_id);
 
--- 9. Check-In & Return Inspection Records (FR-7.3, FR-8.1)
+-- 10. Check-In & Return Inspection Records (FR-7.3, FR-8.1)
 CREATE TABLE inspection_records (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     booking_id UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
@@ -155,7 +178,7 @@ CREATE TABLE inspection_records (
 
 CREATE INDEX idx_inspections_booking ON inspection_records(booking_id);
 
--- 10. Immutable Audit Trail (NFR-7.1)
+-- 11. Immutable Audit Trail (NFR-7.1)
 CREATE TABLE audit_logs (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -171,7 +194,7 @@ CREATE TABLE audit_logs (
 CREATE INDEX idx_audit_resource ON audit_logs(resource_type, resource_id);
 CREATE INDEX idx_audit_recorded_at ON audit_logs(recorded_at DESC);
 
--- 11. Real-Time Telematics Logs (FR-11.1 - TimescaleDB Hypertable)
+-- 12. Real-Time Telematics Logs (FR-11.1 - TimescaleDB Hypertable)
 CREATE TABLE telemetry_logs (
     recorded_at TIMESTAMPTZ NOT NULL,
     vehicle_id UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
@@ -191,7 +214,7 @@ SELECT create_hypertable('telemetry_logs', 'recorded_at', chunk_time_interval =>
 CREATE INDEX idx_telemetry_vehicle_time ON telemetry_logs (vehicle_id, recorded_at DESC);
 
 -- ============================================================================
--- 12. Real-Time System Notifications (FR-7.4, FR-11.1)
+-- 13. Real-Time System Notifications (FR-7.4, FR-11.1)
 -- ============================================================================
 CREATE TABLE notifications (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -208,3 +231,25 @@ CREATE TABLE notifications (
 CREATE INDEX idx_notifications_read ON notifications(read);
 CREATE INDEX idx_notifications_created_at ON notifications(created_at DESC);
 CREATE INDEX idx_notifications_user_id ON notifications(user_id);
+
+-- 14. Master Vehicle Catalog (Global OEM Repository)
+CREATE TABLE master_vehicle_catalog (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    make VARCHAR(50) NOT NULL,
+    model VARCHAR(50) NOT NULL,
+    category VARCHAR(50) NOT NULL,
+    transmission VARCHAR(30) NOT NULL,
+    fuel_type VARCHAR(30) NOT NULL,
+    power VARCHAR(50) NOT NULL,
+    cylinders INT NOT NULL DEFAULT 4,
+    door_count VARCHAR(10) NOT NULL DEFAULT '4/5',
+    seats INT NOT NULL DEFAULT 5,
+    studio_photo_url TEXT NOT NULL,
+    suggested_daily_rate NUMERIC(10, 2) NOT NULL DEFAULT 99.00,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_master_make_model UNIQUE (make, model)
+);
+
+CREATE INDEX idx_master_catalog_make ON master_vehicle_catalog(make);
