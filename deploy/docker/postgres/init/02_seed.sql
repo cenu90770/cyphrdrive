@@ -1,12 +1,42 @@
 -- ============================================================================
--- CyphrDrive(R) Seed Data
+-- CyphrDrive(R) Databses - Complete Multi-Tenant Seed Data
 -- ============================================================================
 
--- 1. Insert Branches
-INSERT INTO branches (id, name, code, address, city, country, location, contact_phone, contact_email, capacity, status)
+-- 1. Insert Subscribed Rental Agencies (Tenants)
+INSERT INTO agencies (id, name, code, tax_id, contact_email, contact_phone, subscription_plan, subscription_status, max_vehicles, platform_commission_pct)
+VALUES 
+(
+  'e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
+  'Europcar Tunisia',
+  'EUROPCAR-TN',
+  'MF-1428599/A',
+  'management@europcar.com.tn',
+  '+216 71 888 222',
+  'GROWTH',
+  'ACTIVE',
+  50,
+  3.50
+),
+(
+  'e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02',
+  'Sixt Tunisia',
+  'SIXT-TN',
+  'MF-0984512/B',
+  'director@sixt.com.tn',
+  '+216 71 777 333',
+  'ENTERPRISE',
+  'ACTIVE',
+  100,
+  2.75
+)
+ON CONFLICT (code) DO NOTHING;
+
+-- 2. Insert Regional Agency Branches (Linked to Europcar Tunisia)
+INSERT INTO branches (id, agency_id, name, code, address, city, country, location, contact_phone, contact_email, capacity, status)
 VALUES 
 (
     'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    'e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
     'Tunis-Carthage Airport Hub',
     'TUN-AIRPORT',
     'Avenue de la République, Zone Fret',
@@ -20,6 +50,7 @@ VALUES
 ),
 (
     'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+    'e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
     'Sousse Marina Port Hub',
     'SOUSSE-PORT',
     'Route de la Corniche, Port El Kantaoui',
@@ -30,17 +61,16 @@ VALUES
     'sousse.port@cyphrdrive.io',
     35,
     'ACTIVE'
-);
+)
+ON CONFLICT (code) DO NOTHING;
 
--- 2. Insert Users
--- Passwords are all: 'Password123!' (Pre-hashed using Argon2id)
--- Hash: $argon2id$v=19$m=65536,t=3,p=4$2q6Q... (Simulated placeholder for verification)
+-- 3. Insert Users across all platform roles
 INSERT INTO users (id, email, phone_number, password_hash, first_name, last_name, role, kyc_status, mfa_enabled)
 VALUES
 (
     'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
     'superadmin@cyphrdrive.io',
-    '+491510000001',
+    '+216 70 000 001',
     '$argon2id$v=19$m=65536,t=3,p=4$qV9u5Z+fR7N3Y+l/aA1B1Q$9+rS+y9o/9V2N9P9Q0R1S2T3U4V5W6X7Y8Z9a0b1c2d',
     'Alexander',
     'Vance',
@@ -62,7 +92,7 @@ VALUES
 (
     'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02',
     'fleet.admin@cyphrdrive.io',
-    '+491510000002',
+    '+216 71 100 201',
     '$argon2id$v=19$m=65536,t=3,p=4$qV9u5Z+fR7N3Y+l/aA1B1Q$9+rS+y9o/9V2N9P9Q0R1S2T3U4V5W6X7Y8Z9a0b1c2d',
     'Marcus',
     'Lindner',
@@ -73,10 +103,10 @@ VALUES
 (
     'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a03',
     'customer.verified@gmail.com',
-    '+491510000003',
+    '+216 26 233 421',
     '$argon2id$v=19$m=65536,t=3,p=4$qV9u5Z+fR7N3Y+l/aA1B1Q$9+rS+y9o/9V2N9P9Q0R1S2T3U4V5W6X7Y8Z9a0b1c2d',
-    'Elena',
-    'Rostova',
+    'Mohammed',
+    'Ben Romdhane',
     'RENTER',
     'VERIFIED',
     FALSE
@@ -84,93 +114,33 @@ VALUES
 (
     'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a04',
     'customer.unverified@gmail.com',
-    '+491510000004',
+    '+216 21 000 004',
     '$argon2id$v=19$m=65536,t=3,p=4$qV9u5Z+fR7N3Y+l/aA1B1Q$9+rS+y9o/9V2N9P9Q0R1S2T3U4V5W6X7Y8Z9a0b1c2d',
     'Jan',
     'Mueller',
     'RENTER',
     'UNVERIFIED',
     FALSE
-);
+)
+ON CONFLICT (email) DO NOTHING;
 
--- 3. Assign Fleet Admin to Central Branch (FR-12.1)
+-- 4. Assign Fleet Admin to Tunis-Carthage Airport Hub
 INSERT INTO fleet_admin_branches (user_id, branch_id)
-VALUES ('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
+VALUES ('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11')
+ON CONFLICT (user_id, branch_id) DO NOTHING;
 
--- 4. Insert Vehicles
-INSERT INTO vehicles (id, branch_id, reference, vin, license_plate, make, model, year, category, transmission, fuel_type, seating_capacity, status, base_daily_rate, specs)
+-- 5. Seed Global Master Vehicle Catalog (OEM Repository)
+INSERT INTO master_vehicle_catalog (make, model, category, transmission, fuel_type, power, cylinders, door_count, seats, studio_photo_url, suggested_daily_rate)
 VALUES
-(
-    'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
-    'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
-    'BM101',
-    'WBA3A5C50DF123456',
-    'B-CD-101E',
-    'BMW',
-    'i4 eDrive40',
-    2024,
-    'Electric Sedan',
-    'AUTOMATIC',
-    'ELECTRIC',
-    5,
-    'AVAILABLE',
-    119.00,
-    '{"range_km": 590, "horsepower": 340, "battery_kwh": 83.9}'::jsonb
-),
-(
-    'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02',
-    'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
-    'AQ202',
-    'WAUZZZF28MA098765',
-    'B-CD-202X',
-    'Audi',
-    'Q5 Sportback',
-    2023,
-    'SUV',
-    'AUTOMATIC',
-    'DIESEL',
-    5,
-    'AVAILABLE',
-    89.00,
-    '{"awd": true, "horsepower": 204, "trunk_liters": 510}'::jsonb
-),
-(
-    'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a03',
-    'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12',
-    'VG303',
-    'WVWZZZCDZPW554433',
-    'B-CD-303C',
-    'Volkswagen',
-    'Golf 8 Life',
-    2023,
-    'Compact',
-    'MANUAL',
-    'GASOLINE',
-    5,
-    'AVAILABLE',
-    49.00,
-    '{"horsepower": 130, "consumption_l_100km": 5.4}'::jsonb
-);
+('Kia', 'Picanto', 'Compact', 'Manual gearbox', 'Petrol', '63 kW (86 hp)', 4, '4/5', 5, 'http://localhost:3000/assets/vehicles/kia-picanto.png', 89.99),
+('Suzuki', 'Baleno', 'Compact', 'Manual gearbox', 'Petrol', '66 kW (90 hp)', 4, '4/5', 5, 'http://localhost:3000/assets/vehicles/suzuki-baleno.png', 199.99),
+('MG', 'ZS', 'SUV', 'Automatic', 'Petrol', '84 kW (114 hp)', 4, '5', 5, 'http://localhost:3000/assets/vehicles/mg-zs.png', 139.99),
+('BMW', 'i4 eDrive40', 'Electric Sedan', 'Automatic', 'Electric', '250 kW (340 hp)', 0, '4/5', 5, 'http://localhost:3000/assets/vehicles/bmw-i4.png', 240.00),
+('Audi', 'Q5 Sportback', 'SUV', 'Automatic', 'Diesel', '150 kW (204 hp)', 4, '5', 5, 'http://localhost:3000/assets/vehicles/audi-q5.png', 220.00),
+('Volkswagen', 'Golf 8 Life', 'Compact', 'Manual gearbox', 'Petrol', '96 kW (131 hp)', 4, '4/5', 5, 'http://localhost:3000/assets/vehicles/volkswagen-golf-8-life.png', 159.00)
+ON CONFLICT (make, model) DO NOTHING;
 
--- 5. Insert Sample Telemetry Seed (FR-11.1)
-INSERT INTO telemetry_logs (recorded_at, vehicle_id, location, speed_kmh, battery_level, fuel_level, doors_locked, engine_running, odometer, diagnostic_trouble_codes)
-VALUES 
-(
-    NOW() - INTERVAL '2 minutes',
-    'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
-    ST_SetSRID(ST_MakePoint(13.3698, 52.5258), 4326),
-    0.0,
-    92,
-    100,
-    TRUE,
-    FALSE,
-    12450,
-    '{}'
-);
-
--- ============================================================================
--- 6. Seed Initial Notifications (4 Unread Notifications)
--- ============================================================================
+-- 6. Seed Notifications (4 Unread Notifications)
 INSERT INTO notifications (title, message, type, severity, read, resource_id, created_at)
 VALUES
 (
