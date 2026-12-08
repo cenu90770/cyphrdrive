@@ -315,3 +315,10 @@ app.get(
   requireRole(["SUPER_ADMIN"]),
   SuperAdminController.getGlobalMetrics,
 );
+
+app.get(
+  "/api/v1/super/agencies/generate-code",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.getGeneratedTenantCode,
+);
