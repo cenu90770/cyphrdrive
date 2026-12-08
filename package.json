@@ -14,7 +14,8 @@
     "telemetry:stream": "pnpm --filter @cyphrdrive/api exec ts-node src/scripts/stream-tunis-telematics.ts",
     "fleet:import": "pnpm --filter @cyphrdrive/api exec ts-node src/scripts/import-fleet-csv.ts",
     "fleet:sync-car-pics": "pnpm --filter @cyphrdrive/api exec ts-node src/scripts/seed-model-assets.ts",
-    "fleet:sync-model-assets": "pnpm --filter @cyphrdrive/api exec ts-node src/scripts/sync-model-assets.ts"
+    "fleet:sync-model-assets": "pnpm --filter @cyphrdrive/api exec ts-node src/scripts/sync-model-assets.ts",
+    "users:gen-pwds": "pnpm --filter @cyphrdrive/api exec ts-node src/scripts/fix-passwords.ts"
   },
   "devDependencies": {
     "turbo": "^2.0.0",
