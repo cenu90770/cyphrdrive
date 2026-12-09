@@ -16,6 +16,7 @@ import { LoginPage } from './components/LoginPage';
 import { FleetVehicle } from '@cyphrdrive/contracts';
 import { FleetEmptyState } from './components/FleetEmptyState';
 import { BranchManagementView } from './components/BranchManagementView';
+import { AgencyRegisterPage } from './components/AgencyRegisterPage';
 import { apiRequest } from './lib/api';
 
 const TOKEN_STORAGE_KEY = 'cyphrdrive_admin_token';
@@ -59,6 +60,9 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFrom, setDateFrom] = useState('20.07.2026');
   const [dateTo, setDateTo] = useState('28.07.2026');
+
+  // Agency sign-up state
+  const [authView, setAuthView] = useState<'login' | 'register'>('login');
 
   // Handle successful login
   const handleLoginSuccess = (token: string, user: any) => {
@@ -155,9 +159,22 @@ export default function App() {
     return [tabLabel.charAt(0).toUpperCase() + tabLabel.slice(1)];
   };
 
-  // 1. IF NOT LOGGED IN: Render Login Page
+// 1. IF NOT LOGGED IN: Render Login or Agency Registration Page
   if (!adminToken) {
-    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+    if (authView === 'register') {
+      return (
+        <AgencyRegisterPage
+          onNavigateToLogin={() => setAuthView('login')}
+          onRegisterSuccess={handleLoginSuccess}
+        />
+      );
+    }
+    return (
+      <LoginPage 
+        onLoginSuccess={handleLoginSuccess} 
+        onNavigateToRegister={() => setAuthView('register')}
+      />
+    );
   }
 
   // 2. IF LOGGED IN: Render Full Fleet Admin Workspace
