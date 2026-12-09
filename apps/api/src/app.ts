@@ -11,6 +11,7 @@ import { AdminController } from "./modules/admin/admin.controller";
 import { CatalogController } from "./modules/catalog/catalog.conroller";
 import { BranchController } from "./modules/admin/branch.controller";
 import { SuperAdminController } from "./modules/super-admin/super-admin.controller";
+import { GeoController } from "./modules/geo/geo.controller";
 
 export const app = express();
 
@@ -42,6 +43,10 @@ app.post("/api/v1/auth/agency-signup", AuthController.agencySignup);
 app.post("/api/v1/auth/login", AuthController.login);
 app.post("/api/v1/auth/verify-otp", AuthController.verifyOtp);
 app.get("/api/v1/vehicles/search", VehicleController.searchVehicles);
+
+// --- REAL-WORLD GEOCODING & ADDRESS VALIDATION (PUBLIC) ---
+app.get("/api/v1/geo/autocomplete", GeoController.autocomplete);
+app.get("/api/v1/geo/validate", GeoController.validate);
 
 // --- PROTECTED RENTER ROUTES ---
 app.post(
