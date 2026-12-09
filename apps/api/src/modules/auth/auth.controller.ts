@@ -43,7 +43,7 @@ export class AuthController {
 
   /**
    * POST /api/v1/auth/agency-signup
-   * Self-service registration for new car rental agencies (Creates Agency + manager Account + Primary Branch)
+   * Self-service registration for new car rental agencies
    */
   public static async agencySignup(req: Request, res: Response): Promise<void> {
     const client = await pool.connect();
@@ -55,7 +55,7 @@ export class AuthController {
         taxId,
         contactEmail,
         contactPhone,
-        subscriptionPlan = "TRIAL",
+        subscriptionPlan = "GROWTH",
         managerFirstName,
         managerLastName,
         managerEmail,
@@ -64,7 +64,7 @@ export class AuthController {
         primaryBranchName,
         primaryBranchCity = "Tunis",
         primaryBranchAddress,
-        primaryBranchCapacity = 20,
+        primaryBranchCapacity = 50,
         latitude = 36.852,
         longitude = 10.228,
       } = req.body;
@@ -76,38 +76,56 @@ export class AuthController {
         !managerPassword ||
         !primaryBranchName
       ) {
-        res.status(400).json({
-          error:
-            "Agency name, tax ID, manager email, password, and primary branch name are required.",
-        });
+        res
+          .status(400)
+          .json({
+            error:
+              "Agency name, tax ID, manager email, password, and primary branch name are required.",
+          });
         return;
       }
 
-      await client.query("BEGIN");
-
-      // 1. Check if user email or agency tax ID already exists
-      const userCheck = await client.query(
-        "SELECT id FROM users WHERE email = $1",
-        [managerEmail.toLowerCase().trim()],
-      );
-      if (userCheck.rows.length > 0) {
-        await client.query("ROLLBACK");
-        res.status(409).json({
-          error: "An account with this email address already exists.",
-        });
-        return;
-      }
-
-      // 2. Generate clean uppercase agency code if not suuplied (e.g. APEX-TN)
+      // Safe normalization (single 'm' in trim())
+      const cleanManagerEmail = String(managerEmail).toLowerCase().trim();
+      const cleanAgencyName = String(agencyName).trim();
+      const cleanTaxId = String(taxId).trim();
+      const cleanContactEmail = String(contactEmail || managerEmail)
+        .toLowerCase()
+        .trim();
+      const cleanContactPhone = String(
+        contactPhone || managerPhone || "+216 71 000 000",
+      ).trim();
+      const cleanManagerFirstName = String(
+        managerFirstName || "Manager",
+      ).trim();
+      const cleanManagerLastName = String(managerLastName || "Admin").trim();
+      const cleanPrimaryBranchName = String(primaryBranchName).trim();
       const cleanCode = (
         agencyCode ||
-        `${agencyName
+        `${cleanAgencyName
           .replace(/[^a-zA-Z]/g, "")
           .slice(0, 8)
           .toUpperCase()}-TN`
       ).trim();
 
-      // Configure plan quotes
+      await client.query("BEGIN");
+
+      // 1. Check if user email already exists
+      const userCheck = await client.query(
+        "SELECT id FROM users WHERE email = $1;",
+        [cleanManagerEmail],
+      );
+      if (userCheck.rows.length > 0) {
+        await client.query("ROLLBACK");
+        res
+          .status(409)
+          .json({
+            error: "An account with this email address already exists.",
+          });
+        return;
+      }
+
+      // Configure plan quotas
       const planQuotas: Record<
         string,
         { maxVehicles: number; commission: number }
@@ -118,29 +136,27 @@ export class AuthController {
       };
       const quota = planQuotas[subscriptionPlan] || planQuotas.GROWTH;
 
-      // 3. Create the Agency (Tenant)
+      // 2. Create the Agency (Tenant)
       const agencyInsert = await client.query(
-        `
-        INSERT INTO agencies (
+        `INSERT INTO agencies (
           name, code, tax_id, contact_email, contact_phone, 
           subscription_plan, subscription_status, max_vehicles, platform_commission_pct
         ) VALUES ($1, $2, $3, $4, $5, $6, 'TRIAL', $7, $8)
         RETURNING *;`,
         [
-          agencyName.trim(),
+          cleanAgencyName,
           cleanCode,
-          taxId.trim(),
-          contactEmail.toLowerCase().trim(),
-          contactPhone,
+          cleanTaxId,
+          cleanContactEmail,
+          cleanContactPhone,
           subscriptionPlan,
           quota.maxVehicles,
           quota.commission,
         ],
       );
-
       const agency = agencyInsert.rows[0];
 
-      // 4. Hash Manager password with Argon2id
+      // 3. Hash Manager Password with Argon2id
       const passwordHash = await argon2.hash(managerPassword, {
         type: argon2.argon2id,
         memoryCost: 65536,
@@ -148,59 +164,55 @@ export class AuthController {
         parallelism: 4,
       });
 
-      // 5. Create the Agency Manager User
+      // 4. Create the Agency Manager User
       const userInsert = await client.query(
-        `
-        INSERT INTO users (
+        `INSERT INTO users (
           email, phone_number, password_hash, first_name, last_name, role, kyc_status
         ) VALUES ($1, $2, $3, $4, $5, 'AGENCY_MANAGER', 'VERIFIED')
         RETURNING id, email, first_name, last_name, role;`,
         [
-          managerEmail.toLowerCase().trim(),
-          managerPhone || contactPhone,
+          cleanManagerEmail,
+          cleanContactPhone,
           passwordHash,
-          managerFirstName.trim(),
-          managerLastName.trim(),
+          cleanManagerFirstName,
+          cleanManagerLastName,
         ],
       );
-
       const managerUser = userInsert.rows[0];
 
-      // 6. Create the primary branch hub
+      // 5. Create the Primary Branch Hub
       const branchCode = `${cleanCode.replace("-TN", "")}-MAIN`.slice(0, 16);
       const branchInsert = await client.query(
-        `
-        INSERT INTO branches (
+        `INSERT INTO branches (
           agency_id, name, code, address, city, country, location, contact_phone, contact_email, capacity, status
         ) VALUES (
           $1, $2, $3, $4, $5, 'Tunisia', ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10, 'ACTIVE'
         ) RETURNING id, name, code;`,
         [
           agency.id,
-          primaryBranchName.trim(),
+          cleanPrimaryBranchName,
           branchCode,
-          primaryBranchAddress,
+          primaryBranchAddress || "City Center",
           primaryBranchCity,
           parseFloat(longitude),
           parseFloat(latitude),
-          managerPhone || contactPhone,
-          managerEmail.toLowerCase().trimm(),
+          cleanContactPhone,
+          cleanManagerEmail,
           parseInt(primaryBranchCapacity, 10),
         ],
       );
-
       const branch = branchInsert.rows[0];
 
-      // 7. Allocate Agency Manager to primary branch
+      // 6. Allocate Manager to Branch
       await client.query(
         `INSERT INTO fleet_admin_branches (user_id, branch_id) VALUES ($1, $2);`,
         [managerUser.id, branch.id],
       );
 
-      // 8. Commit transaction
+      // 7. Commit Transaction
       await client.query("COMMIT");
 
-      // 9. Generate signed JWT for instant login
+      // 8. Generate Signed JWT for Instant Login
       const accessToken = jwt.sign(
         {
           userId: managerUser.id,
