@@ -13,9 +13,10 @@ import { apiRequest } from '../lib/api';
 
 interface LoginPageProps {
   onLoginSuccess: (token: string, user: any) => void;
+  onNavigateToRegister?: () => void;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onNavigateToRegister  }) => {
   const [email, setEmail] = useState('fleet.admin@cyphrdrive.io');
   const [password, setPassword] = useState('Password123!');
   const [showPassword, setShowPassword] = useState(false);
@@ -187,7 +188,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 Keep me signed in on this device
               </label>
             </div>
-
+            
             {/* Submit Button */}
             <button
               type="submit"
@@ -203,6 +204,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 </>
               )}
             </button>
+
+            {/* Self-Service Registration Trigger */}
+            <div className="pt-2 text-center">
+              <p className="text-xs text-slate-500">
+                New car rental agency?{' '}
+                <button
+                  type="button"
+                  onClick={onNavigateToRegister}
+                  className="font-bold text-blue-600 hover:underline"
+                >
+                  Register your agency
+                </button>
+              </p>
+            </div>
           </form>
         )}
 
