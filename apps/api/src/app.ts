@@ -38,7 +38,8 @@ app.get("/health", (req, res) =>
   res.status(200).json({ status: "UP", service: "CyphrDrive API" }),
 );
 app.post("/api/v1/auth/register", AuthController.register);
-app.post("/api/v1/auth/login", AuthController.loging);
+app.post("/api/v1/auth/agency-signup", AuthController.agencySignup);
+app.post("/api/v1/auth/login", AuthController.login);
 app.post("/api/v1/auth/verify-otp", AuthController.verifyOtp);
 app.get("/api/v1/vehicles/search", VehicleController.searchVehicles);
 
