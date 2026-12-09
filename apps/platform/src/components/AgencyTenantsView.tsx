@@ -11,6 +11,19 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
+// Helper: Derives uppercase tenant code in real-time from agency name
+function deriveTenantCode(name: string): string {
+  if (!name.trim()) return '';
+  const filtered = name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, '')
+    .split(/\s+/)
+    .filter((w) => !['tunisia', 'tunisie', 'car', 'rental', 'rent', 'agency', 'sarl', 'sa', 'the', 'company', 'group'].includes(w));
+
+  const brand = filtered.length > 0 ? filtered[0].toUpperCase().slice(0, 14) : 'AGENCY';
+  return `${brand}-TN`;
+}
+
 export const AgencyTenantsView: React.FC<{ token: string }> = ({ token }) => {
   const [agencies, setAgencies] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -67,6 +80,15 @@ export const AgencyTenantsView: React.FC<{ token: string }> = ({ token }) => {
     } finally {
       setSubmitting(false);
     }
+  };
+  
+  const handleNameChange = (name: string) => {
+    const autoCode = deriveTenantCode(name);
+    setForm((prev) => ({
+      ...prev,
+      name,
+      code: autoCode,
+    }));
   };
 
   const toggleAgencyStatus = async (agencyId: string, currentStatus: string) => {
@@ -192,27 +214,33 @@ export const AgencyTenantsView: React.FC<{ token: string }> = ({ token }) => {
                 <input
                   required
                   placeholder="e.g. Hertz Tunisia"
-                  className="w-full bg-[#151D32] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-amber-400"
+                  className="w-full bg-[#151D32] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-amber-400 transition"
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value, code: `${e.target.value.replace(/[^a-zA-Z]/g, '').slice(0, 8).toUpperCase()}-TN` })}
+                  onChange={(e) => handleNameChange(e.target.value)}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
+                {/* Platform-Generated Tenant Code */}
                 <div>
-                  <label className="block text-slate-400 font-bold mb-1">Tenant Code</label>
-                  <input
-                    required
-                    className="w-full bg-[#151D32] border border-slate-700 rounded-xl p-2.5 text-amber-400 font-mono font-bold"
-                    value={form.code}
-                    onChange={(e) => setForm({ ...form, code: e.target.value })}
-                  />
+                  <label className="block text-slate-400 font-bold mb-1 flex items-center justify-between">
+                    <span>Tenant Code</span>
+                    <span className="text-[9px] text-amber-950 bg-amber-400 font-black px-1.5 py-0.2 rounded uppercase">
+                      Auto-Generated
+                    </span>
+                  </label>
+                  <div className="w-full bg-[#151D32] border border-slate-700 rounded-xl p-2.5 font-mono font-black text-amber-400 select-all flex items-center justify-between">
+                    <span className={form.code ? 'text-amber-400' : 'text-slate-600 font-normal text-xs'}>
+                      {form.code || 'Derived from name'}
+                    </span>
+                  </div>
                 </div>
+
                 <div>
                   <label className="block text-slate-400 font-bold mb-1">Tax ID / RNE</label>
                   <input
                     required
-                    placeholder="MF-..."
+                    placeholder="MF-0123456/A"
                     className="w-full bg-[#151D32] border border-slate-700 rounded-xl p-2.5 text-white font-mono"
                     value={form.taxId}
                     onChange={(e) => setForm({ ...form, taxId: e.target.value })}
