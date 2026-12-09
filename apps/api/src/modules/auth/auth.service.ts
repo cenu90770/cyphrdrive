@@ -63,11 +63,25 @@ export class AuthService {
       throw new Error("Invalid Email or password.");
     }
 
+    // Resolve 'agency_id' for multi-tenant isolation
+    const agencyLookup = await pool.query(
+      `
+      SELECT b.agency_id 
+      FROM branches b 
+      JOIN fleet_admin_branches fab ON b.id = fab.branch_id 
+      WHERE fab.user_id = $1 
+      LIMIT 1;`,
+      [user.id],
+    );
+
+    const agencyId = agencyLookup.rows[0]?.agency_id;
+
     const payload: AuthenticatedUser = {
       userId: user.id,
       email: user.email,
       role: user.role,
       branchIds: user.branch_ids || [],
+      agencyId,
     };
 
     const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "1h" });

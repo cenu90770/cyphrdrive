@@ -6,7 +6,8 @@ export interface AuthenticatedUser {
   userId: string;
   email: string;
   role: "SUPER_ADMIN" | "AGENCY_MANAGER" | "FLEET_ADMIN" | "RENTER";
-  branchIds: string[]; // Branches this Fleet Admin is assigned to
+  branchIds: string[];
+  agencyId?: string; // Multi-tenant agency scope
 }
 
 declare global {
