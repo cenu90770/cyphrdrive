@@ -14,6 +14,21 @@ export class AdminController {
     res: Response,
   ): Promise<void> {
     try {
+      let agencyFilter = "";
+      const params: any[] = [];
+
+      if (req.user!.role !== "SUPER_ADMIN") {
+        params.push(req.user!.userId);
+        agencyFilter = `
+          AND b.agency_id = (
+            SELECT b2.agency_id FROM branches b2 
+            JOIN fleet_admin_branches fab ON b2.id = fab.branch_id 
+            WHERE fab.user_id = $${params.length} 
+            LIMIT 1
+          )
+        `;
+      }
+
       const query = `
         SELECT 
           b.id,
@@ -31,6 +46,7 @@ export class AdminController {
         FROM branches b
         LEFT JOIN vehicles v ON b.id = v.branch_id
         WHERE b.status = 'ACTIVE'
+        ${agencyFilter}
         GROUP BY b.id
         ORDER BY b.created_at ASC;
       `;
@@ -70,7 +86,21 @@ export class AdminController {
       let branchFilterQuery = "";
       const params: any[] = [];
 
-      if (req.user!.role === "FLEET_ADMIN") {
+      // Agency Managers only see vehicles from branches belonging to their agency
+      if (req.user!.role === "AGENCY_MANAGER") {
+        params.push(req.user!.userId);
+        branchFilterQuery = `
+          WHERE v.branch_id IN (
+            SELECT b.id FROM branches b 
+            WHERE b.agency_id = (
+              SELECT b2.agency_id FROM branches b2 
+              JOIN fleet_admin_branches fab ON b2.id = fab.branch_id 
+              WHERE fab.user_id = $${params.length} 
+              LIMIT 1
+            )
+          )
+        `;
+      } else if (req.user!.role === "FLEET_ADMIN") {
         const allowedBranches = req.user!.branchIds;
         params.push(allowedBranches);
         branchFilterQuery = `WHERE v.branch_id = ANY($1::uuid[])`;
