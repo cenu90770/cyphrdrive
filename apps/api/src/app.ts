@@ -329,3 +329,24 @@ app.get(
   requireRole(["SUPER_ADMIN"]),
   SuperAdminController.getGeneratedTenantCode,
 );
+
+app.post(
+  "/api/v1/super/catalog/upload-cutout",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.uploadModelCutout,
+);
+
+app.put(
+  "/api/v1/super/catalog/models/:id",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.updateMasterModel,
+);
+
+app.delete(
+  "/api/v1/super/catalog/models/:id",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.deleteMasterModel,
+);
