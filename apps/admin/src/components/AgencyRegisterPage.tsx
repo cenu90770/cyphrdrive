@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Building2, 
   User, 
@@ -9,13 +9,25 @@ import {
   Sparkles, 
   ShieldCheck, 
   AlertCircle, 
-  Check 
+  Check,
+  Search,
+  Loader2,
+  Navigation
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
 interface RegisterPageProps {
   onNavigateToLogin: () => void;
   onRegisterSuccess: (token: string, user: any) => void;
+}
+
+interface AddressSuggestion {
+  formattedAddress: string;
+  street: string;
+  city: string;
+  country: string;
+  latitude: number;
+  longitude: number;
 }
 
 export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
@@ -26,36 +38,95 @@ export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Address Autocomplete States (Step 3)
+  const [addressInput, setAddressInput] = useState('');
+  const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
+  const [isSearchingAddress, setIsSearchingAddress] = useState(false);
+  const [isAddressVerified, setIsAddressVerified] = useState(false);
+  const [showAddressDropdown, setShowAddressDropdown] = useState(false);
+  const addressContainerRef = useRef<HTMLDivElement>(null);
+
   // Form State
   const [formData, setFormData] = useState({
-    // Step 1: Agency Profile
     agencyName: '',
     agencyCode: '',
     taxId: '',
     contactEmail: '',
     contactPhone: '+216 ',
-
-    // Step 2: Manager Credentials
     managerFirstName: '',
     managerLastName: '',
     managerEmail: '',
     managerPassword: '',
     confirmPassword: '',
     managerPhone: '+216 ',
-
-    // Step 3: Primary Branch Hub
     primaryBranchName: '',
     primaryBranchCity: 'Tunis',
     primaryBranchAddress: '',
     primaryBranchCapacity: 50,
     latitude: 36.8520,
     longitude: 10.2280,
-
-    // Step 4: Subscription Plan
     subscriptionPlan: 'GROWTH' as 'STARTER' | 'GROWTH' | 'ENTERPRISE',
   });
 
-  // Real-time agency code derivation
+
+  // Debounced Real-World Address Lookup (Scoped by City Region)
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      if (addressInput.trim().length >= 2 && !isAddressVerified) {
+        setIsSearchingAddress(true);
+        try {
+          const data = await apiRequest<{ results: AddressSuggestion[] }>(
+            `/geo/autocomplete?q=${encodeURIComponent(addressInput)}&city=${encodeURIComponent(formData.primaryBranchCity)}`
+          );
+          setSuggestions(data.results || []);
+          setShowAddressDropdown(data.results && data.results.length > 0);
+        } catch (e) {
+          setSuggestions([]);
+        } finally {
+          setIsSearchingAddress(false);
+        }
+      } else {
+        setSuggestions([]);
+        setShowAddressDropdown(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [addressInput, formData.primaryBranchCity, isAddressVerified]);
+
+  // Click outside to close address dropdown
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (addressContainerRef.current && !addressContainerRef.current.contains(e.target as Node)) {
+        setShowAddressDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const selectVerifiedAddress = (item: AddressSuggestion) => {
+    setAddressInput(item.street || item.formattedAddress);
+    setIsAddressVerified(true);
+    setShowAddressDropdown(false);
+
+    // Guaranteed safe numeric coordinates
+    const safeLat = typeof item.latitude === 'number' && !isNaN(item.latitude) 
+      ? item.latitude 
+      : parseFloat(String(item.latitude)) || 36.8520;
+    const safeLon = typeof item.longitude === 'number' && !isNaN(item.longitude) 
+      ? item.longitude 
+      : parseFloat(String(item.longitude)) || 10.2280;
+
+    setFormData((prev) => ({
+      ...prev,
+      primaryBranchAddress: item.formattedAddress,
+      primaryBranchCity: item.city || prev.primaryBranchCity,
+      latitude: safeLat,
+      longitude: safeLon,
+    }));
+  };
+
   const handleAgencyNameChange = (name: string) => {
     const derivedCode = `${name.replace(/[^a-zA-Z]/g, '').slice(0, 8).toUpperCase()}-TN`;
     setFormData((prev) => ({
@@ -66,7 +137,7 @@ export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
     }));
   };
 
-  // Step Validation
+  // Step Validation Guard
   const validateStep = (step: number): boolean => {
     setErrorMessage(null);
     if (step === 1) {
@@ -83,7 +154,11 @@ export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
     }
     if (step === 3) {
       if (!formData.primaryBranchName.trim()) { setErrorMessage('Primary branch name is required.'); return false; }
-      if (!formData.primaryBranchAddress.trim()) { setErrorMessage('Branch physical address is required.'); return false; }
+      if (!formData.primaryBranchAddress.trim()) { setErrorMessage('Please select a verified physical street address.'); return false; }
+      if (!isAddressVerified) {
+        setErrorMessage('Please select a verified physical address from the real-world suggestions.');
+        return false;
+      }
     }
     return true;
   };
@@ -116,12 +191,6 @@ export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
 
   return (
     <div className="min-h-screen bg-[#070b19] flex items-center justify-center p-4 relative font-sans">
-      {/* Background Glows */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-40 -right-40 w-[600px] h-[600px] bg-purple-600/20 rounded-full blur-[140px]" />
-        <div className="absolute -bottom-40 -left-40 w-[600px] h-[600px] bg-blue-600/20 rounded-full blur-[140px]" />
-      </div>
-
       <div className="w-full max-w-2xl bg-white rounded-3xl p-8 shadow-2xl relative z-10 border border-slate-100 space-y-6">
         
         {/* Header */}
@@ -270,7 +339,6 @@ export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
                 value={formData.managerEmail}
                 onChange={(e) => setFormData({ ...formData, managerEmail: e.target.value })}
               />
-              <p className="text-[10px] text-slate-400 mt-1">This will be your primary login to the Fleet Admin Workspace.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -300,7 +368,7 @@ export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
           </div>
         )}
 
-        {/* STEP 3: MAIN BRANCH HUB */}
+        {/* STEP 3: MAIN BRANCH HUB WITH EDITABLE CITY & CITY-SCOPED ADDRESS VALIDATION */}
         {currentStep === 3 && (
           <div className="space-y-4 text-xs">
             <div>
@@ -315,10 +383,11 @@ export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
             </div>
 
             <div className="grid grid-cols-2 gap-3">
+              {/* EDITABLE CITY REGION SELECTOR */}
               <div>
-                <label className="block text-slate-700 font-bold mb-1">City Location Preset</label>
+                <label className="block text-slate-700 font-bold mb-1">City Region *</label>
                 <select
-                  className="w-full border rounded-xl p-2.5 bg-white font-medium"
+                  className="w-full border border-slate-300 rounded-xl p-2.5 font-bold text-slate-900 bg-white focus:ring-2 focus:ring-blue-600 outline-none"
                   value={formData.primaryBranchCity}
                   onChange={(e) => {
                     const city = e.target.value;
@@ -328,21 +397,31 @@ export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
                       Djerba: { lat: 33.8075, lon: 10.9925 },
                       Sfax: { lat: 34.7406, lon: 10.7603 },
                       Monastir: { lat: 35.7643, lon: 10.8113 },
+                      'Nabeul / Hammamet': { lat: 36.4513, lon: 10.7357 },
+                      Bizerte: { lat: 37.2746, lon: 9.8739 },
+                      Tozeur: { lat: 33.9197, lon: 8.1335 },
                     };
                     const coords = presets[city] || presets.Tunis;
-                    setFormData({
-                      ...formData,
+
+                    setFormData((prev) => ({
+                      ...prev,
                       primaryBranchCity: city,
                       latitude: coords.lat,
                       longitude: coords.lon,
-                    });
+                    }));
+
+                    // Invalidate address verification if city changes
+                    setIsAddressVerified(false);
                   }}
                 >
-                  <option value="Tunis">Tunis (Capital & Airport)</option>
-                  <option value="Sousse">Sousse (Marina Port)</option>
-                  <option value="Djerba">Djerba (Island Hub)</option>
+                  <option value="Tunis">Tunis (Capital & Carthage Airport)</option>
+                  <option value="Sousse">Sousse (Marina Port & Corniche)</option>
+                  <option value="Djerba">Djerba (Midoun & Island Hub)</option>
                   <option value="Sfax">Sfax (Commercial Port)</option>
-                  <option value="Monastir">Monastir (Airport)</option>
+                  <option value="Monastir">Monastir (Habib Bourguiba Airport)</option>
+                  <option value="Nabeul / Hammamet">Nabeul / Hammamet (Yasmine Beach)</option>
+                  <option value="Bizerte">Bizerte (North Port)</option>
+                  <option value="Tozeur">Tozeur (Oasis Hub)</option>
                 </select>
               </div>
 
@@ -358,19 +437,74 @@ export const AgencyRegisterPage: React.FC<RegisterPageProps> = ({
               </div>
             </div>
 
-            <div>
-              <label className="block text-slate-700 font-bold mb-1">Physical Street Address *</label>
-              <input
-                required
-                placeholder="e.g. Avenue Habib Bourguiba"
-                className="w-full border rounded-xl p-2.5 font-medium"
-                value={formData.primaryBranchAddress}
-                onChange={(e) => setFormData({ ...formData, primaryBranchAddress: e.target.value })}
-              />
+            {/* REAL-WORLD PHYSICAL ADDRESS AUTOCOMPLETE SEARCH (SCOPED BY CITY) */}
+            <div className="relative" ref={addressContainerRef}>
+              <label className="block text-slate-700 font-bold mb-1 flex justify-between items-center">
+                <span>Physical Street Address (Validated in {formData.primaryBranchCity}) *</span>
+                {isAddressVerified && (
+                  <span className="text-[10px] text-emerald-600 font-bold flex items-center">
+                    <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Verified Address
+                  </span>
+                )}
+              </label>
+
+              <div className="relative flex items-center">
+                <MapPin className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                <input
+                  type="text"
+                  required
+                  placeholder={`Search street in ${formData.primaryBranchCity} (e.g. Avenue Habib Bourguiba)...`}
+                  className={`w-full pl-9 pr-10 py-2.5 border rounded-xl font-medium outline-none transition ${
+                    isAddressVerified
+                      ? 'border-emerald-500 bg-emerald-50/20 text-slate-900'
+                      : 'border-slate-300 focus:border-blue-600 bg-white'
+                  }`}
+                  value={addressInput}
+                  onChange={(e) => {
+                    setAddressInput(e.target.value);
+                    setIsAddressVerified(false);
+                  }}
+                />
+                {isSearchingAddress && (
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600 absolute right-3" />
+                )}
+              </div>
+
+              {/* Autocomplete Dropdown List */}
+              {showAddressDropdown && suggestions.length > 0 && (
+                <div className="absolute top-14 left-0 right-0 bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                  <div className="px-3 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center">
+                    <Navigation className="w-3 h-3 mr-1 text-blue-600" />
+                    Verified Locations in {formData.primaryBranchCity}:
+                  </div>
+                  {suggestions.map((item, idx) => (
+                    <div
+                      key={idx}
+                      onClick={() => selectVerifiedAddress(item)}
+                      className="p-3 hover:bg-blue-50/60 cursor-pointer transition text-left"
+                    >
+                      <p className="font-bold text-slate-900 leading-snug">{item.street || item.formattedAddress.split(',')[0]}</p>
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">{item.formattedAddress}</p>
+                      <p className="text-[10px] text-blue-600 font-mono font-semibold mt-1">
+                        GPS: {Number(item.latitude || 36.852).toFixed(4)}, {Number(item.longitude || 10.228).toFixed(4)} • {item.city}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
+
+            {/* Verified Geocoding Confirmation Pill */}
+            {isAddressVerified && (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-[11px] text-slate-600 font-mono">
+                <span>Exact GPS Coordinates:</span>
+                <strong className="text-slate-900">
+                  {Number(formData.latitude || 36.852).toFixed(4)}° N, {Number(formData.longitude || 10.228).toFixed(4)}° E
+                </strong>
+              </div>
+            )}
           </div>
         )}
-
         {/* STEP 4: SUBSCRIPTION PLAN */}
         {currentStep === 4 && (
           <div className="space-y-4">

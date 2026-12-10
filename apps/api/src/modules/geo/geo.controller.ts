@@ -9,7 +9,11 @@ export class GeoController {
   public static async autocomplete(req: Request, res: Response): Promise<void> {
     try {
       const q = ((req.query.q as string) || "").trim();
-      const results = await GeoValidationService.searchAddressSuggestions(q);
+      const city = ((req.query.city as string) || "").trim();
+      const results = await GeoValidationService.searchAddressSuggestions(
+        q,
+        city,
+      );
       res.status(200).json({ results });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
