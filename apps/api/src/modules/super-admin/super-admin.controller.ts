@@ -350,4 +350,155 @@ export class SuperAdminController {
       res.status(500).json({ error: err.message });
     }
   }
+
+  /**
+   * POST /api/v1/super/catalog/upload-cutout
+   * Saves vehicle image cutout uploaded from hard drive to local asset server
+   */
+  public static async uploadModelCutout(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { fileName, fileBase64, make, model } = req.body;
+
+      if (!fileBase64 || !make || !model) {
+        res
+          .status(400)
+          .json({ error: "Image base64 data, make, and model are required." });
+        return;
+      }
+
+      const { promises: fs } = await import("fs");
+      const path = await import("path");
+
+      // Model slug: e.g. "kia-picanto"
+      const modelSlug = `${make}-${model}`
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-");
+      const outputDir = path.join(__dirname, "../../../public/vehicles");
+
+      // Ensure directory exists
+      await fs.mkdir(outputDir, { recursive: true });
+
+      // Strip data URL header (e.g. "data:image/png;base64,")
+      const base64Data = fileBase64.replace(/^data:image\/\w+;base64,/, "");
+      const buffer = Buffer.from(base64Data, "base64");
+
+      const targetPath = path.join(outputDir, `${modelSlug}.png`);
+      await fs.writeFile(targetPath, buffer);
+
+      const publicUrl = `http://localhost:3000/assets/vehicles/${modelSlug}.png?t=${Date.now()}`;
+      console.log(
+        `✅ [SuperAdmin] Uploaded cutout from hard drive: ${targetPath}`,
+      );
+
+      res.status(200).json({ success: true, url: publicUrl, modelSlug });
+    } catch (err: any) {
+      console.error("[SuperAdminController] Cutout Upload Error:", err);
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  /**
+   * PUT /api/v1/super/catalog/models/:id
+   * Updates an existing master vehicle model in PostgreSQL
+   */
+  public static async updateMasterModel(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { id } = req.params;
+      const {
+        make,
+        model,
+        category,
+        transmission,
+        fuelType,
+        power,
+        cylinders,
+        doorCount,
+        seats,
+        studioPhotoUrl,
+        suggestedDailyRate,
+        isActive = true,
+      } = req.body;
+
+      const updateQuery = `
+        UPDATE master_vehicle_catalog
+        SET make = COALESCE($1, make),
+            model = COALESCE($2, model),
+            category = COALESCE($3, category),
+            transmission = COALESCE($4, transmission),
+            fuel_type = COALESCE($5, fuel_type),
+            power = COALESCE($6, power),
+            cylinders = COALESCE($7, cylinders),
+            door_count = COALESCE($8, door_count),
+            seats = COALESCE($9, seats),
+            studio_photo_url = COALESCE($10, studio_photo_url),
+            suggested_daily_rate = COALESCE($11, suggested_daily_rate),
+            is_active = COALESCE($12, is_active),
+            updated_at = NOW()
+        WHERE id = $13
+        RETURNING *;
+      `;
+
+      const result = await pool.query(updateQuery, [
+        make,
+        model,
+        category,
+        transmission,
+        fuelType,
+        power,
+        cylinders ? parseInt(cylinders, 10) : null,
+        doorCount,
+        seats ? parseInt(seats, 10) : null,
+        studioPhotoUrl,
+        suggestedDailyRate ? parseFloat(suggestedDailyRate) : null,
+        isActive,
+        id,
+      ]);
+
+      if (result.rows.length === 0) {
+        res.status(404).json({ error: "Master model not found." });
+        return;
+      }
+
+      res.status(200).json({ success: true, model: result.rows[0] });
+    } catch (err: any) {
+      console.error("[SuperAdminController] Update Model Error:", err);
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  /**
+   * DELETE /api/v1/super/catalog/models/:id
+   * Deletes a master vehicle model
+   */
+  public static async deleteMasterModel(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { id } = req.params;
+      const result = await pool.query(
+        "DELETE FROM master_vehicle_catalog WHERE id = $1 RETURNING make, model;",
+        [id],
+      );
+
+      if (result.rows.length === 0) {
+        res.status(404).json({ error: "Model not found." });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        message: `Deleted ${result.rows[0].make} ${result.rows[0].model} from master catalog.`,
+      });
+    } catch (err: any) {
+      console.error("[SuperAdminController] Delete Model Error:", err);
+      res.status(500).json({ error: err.message });
+    }
+  }
 }
