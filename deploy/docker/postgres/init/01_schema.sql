@@ -253,3 +253,30 @@ CREATE TABLE master_vehicle_catalog (
 );
 
 CREATE INDEX idx_master_catalog_make ON master_vehicle_catalog(make);
+
+-- 15. Invoices & Fiscal Billing Receipts (FR-4.3)
+CREATE TABLE invoices (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    invoice_number VARCHAR(50) UNIQUE NOT NULL,
+    invoice_type VARCHAR(30) NOT NULL DEFAULT 'RENTAL_RECEIPT',
+    agency_id UUID REFERENCES agencies(id) ON DELETE SET NULL,
+    booking_id UUID REFERENCES bookings(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    recipient_name VARCHAR(150) NOT NULL,
+    recipient_email VARCHAR(150) NOT NULL,
+    recipient_phone VARCHAR(50),
+    recipient_tax_id VARCHAR(50),
+    currency VARCHAR(3) NOT NULL DEFAULT 'TND',
+    subtotal NUMERIC(10, 2) NOT NULL,
+    tax_amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    total_amount NUMERIC(10, 2) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PAID',
+    line_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_invoices_number ON invoices(invoice_number);
+CREATE INDEX idx_invoices_booking ON invoices(booking_id);
+CREATE INDEX idx_invoices_agency ON invoices(agency_id);
