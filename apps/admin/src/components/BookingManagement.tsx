@@ -3,7 +3,7 @@ import {
   Search, 
   RefreshCw, 
   KeyRound, 
-  ArrowRight, 
+  FileText, 
   CheckCircle2, 
   Clock, 
   XCircle, 
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { ReturnCheckInModal } from './ReturnCheckInModal';
+import { InvoiceModal } from './InvoiceModal';
 
 interface BookingManagementProps {
   adminToken: string;
@@ -26,6 +27,8 @@ export const BookingManagement: React.FC<BookingManagementProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedReturnBooking, setSelectedReturnBooking] = useState<any | null>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
+  const [loadingInvoice, setLoadingInvoice] = useState<boolean>(false);
 
   const fetchBookings = useCallback(async () => {
     setLoading(true);
@@ -74,6 +77,22 @@ export const BookingManagement: React.FC<BookingManagementProps> = ({
         return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500 text-white flex items-center w-max"><XCircle className="w-3 h-3 mr-1" /> Cancelled</span>;
       default:
         return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-400 text-white">{status}</span>;
+    }
+  };
+
+  const handleViewInvoice = async (bookingId: string) => {
+    setLoadingInvoice(true);
+    try {
+      const data = await apiRequest<{ invoice: any }>(
+        `/admin/bookings/${bookingId}/invoice`,
+        {},
+        adminToken
+      );
+      setSelectedInvoice(data.invoice);
+    } catch (err: any) {
+      alert(`Could not load invoice: ${err.message}`);
+    } finally {
+      setLoadingInvoice(false);
     }
   };
 
@@ -169,6 +188,34 @@ export const BookingManagement: React.FC<BookingManagementProps> = ({
                     <td className="py-3.5 px-3">{getStatusBadge(b.status)}</td>
                     <td className="py-3.5 px-4 text-right">
                       {/* Contextual Action Button */}
+                      <td className="py-3.5 px-4 text-right space-x-2">
+                      {/* View Official Fiscal Invoice Button */}
+                      <button
+                        onClick={() => handleViewInvoice(b.id)}
+                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[11px] transition inline-flex items-center shadow-sm"
+                        title="View Official VAT Invoice"
+                      >
+                        <FileText className="w-3.5 h-3.5 mr-1 text-slate-500" /> Invoice
+                      </button>
+
+                      {b.status === 'CONFIRMED' && (
+                        <button
+                          onClick={() => handleHandover(b.id)}
+                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-[11px] transition shadow-sm"
+                        >
+                          Handover
+                        </button>
+                      )}
+
+                      {b.status === 'ACTIVE' && (
+                        <button
+                          onClick={() => setSelectedReturnBooking(b)}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[11px] transition shadow-sm"
+                        >
+                          Return Check-In
+                        </button>
+                      )}
+                    </td>
                       {b.status === 'CONFIRMED' && (
                         <button
                           onClick={() => handleHandover(b.id)}
@@ -191,6 +238,13 @@ export const BookingManagement: React.FC<BookingManagementProps> = ({
                         <span className="text-[11px] font-semibold text-slate-400">Inspected & Closed</span>
                       )}
                     </td>
+                    {/* Invoice Viewer Modal */}
+                    {selectedInvoice && (
+                      <InvoiceModal
+                        invoice={selectedInvoice}
+                        onClose={() => setSelectedInvoice(null)}
+                        />
+                    )}
                   </tr>
                 ))
               )}
