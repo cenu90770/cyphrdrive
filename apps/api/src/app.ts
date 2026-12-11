@@ -12,6 +12,7 @@ import { CatalogController } from "./modules/catalog/catalog.conroller";
 import { BranchController } from "./modules/admin/branch.controller";
 import { SuperAdminController } from "./modules/super-admin/super-admin.controller";
 import { GeoController } from "./modules/geo/geo.controller";
+import { BillingController } from "./modules/billing/billing.controller";
 
 export const app = express();
 
@@ -199,6 +200,21 @@ app.put(
   authenticateToken,
   requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
   AdminController.markAllNotificationsRead,
+);
+
+// --- INVOICE & BILLING AUTOMATION ---
+app.get(
+  "/api/v1/admin/bookings/:id/invoice",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
+  BillingController.getBookingInvoice,
+);
+
+app.get(
+  "/api/v1/admin/invoices",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
+  BillingController.getAgencyInvoices,
 );
 
 // --- AGENCY MANAGER BRANCH MANAGEMENT (EXCLUSIVELY ROLE-GATED) ---
