@@ -179,3 +179,37 @@ VALUES
     'KP002',
     NOW() - INTERVAL '4 hours'
 );
+
+-- 7. Seed Initial Audit Logs
+INSERT INTO audit_logs (actor_id, actor_role, action, resource_type, resource_id, ip_address, changes, recorded_at)
+VALUES
+(
+  'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
+  'SUPER_ADMIN',
+  'ONBOARD_AGENCY_TENANT',
+  'AGENCY',
+  'e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
+  '197.1.14.88',
+  '{"name": "Europcar Tunisia", "plan": "GROWTH", "commission": 3.50, "status": "ACTIVE"}'::jsonb,
+  NOW() - INTERVAL '15 minutes'
+),
+(
+  'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a09',
+  'AGENCY_MANAGER',
+  'VEHICLE_ONBOARDED',
+  'VEHICLE',
+  'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
+  '197.1.22.45',
+  '{"brand": "Kia", "model": "Picanto", "ref": "KP005", "plate": "256 تونس 8331", "rate": 89.99}'::jsonb,
+  NOW() - INTERVAL '40 minutes'
+),
+(
+  'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02',
+  'FLEET_ADMIN',
+  'ADMIN_MANUAL_BOOKING',
+  'BOOKING',
+  'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+  '197.1.30.12',
+  '{"bookingReference": "934566", "customer": "benromdhanemed@gmail.com", "total": 2999.85, "status": "CONFIRMED"}'::jsonb,
+  NOW() - INTERVAL '2 hours'
+);
