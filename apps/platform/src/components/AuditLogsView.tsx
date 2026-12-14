@@ -38,19 +38,21 @@ export const AuditLogsView: React.FC<{ token: string }> = ({ token }) => {
 
   // Modal payload inspection state
   const [inspectedLog, setInspectedLog] = useState<AuditRecord | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
+    setErrorMessage(null);
     try {
       const data = await apiRequest<{ logs: AuditRecord[]; totalCount: number }>(
         `/super/audit-logs?category=${category}&search=${encodeURIComponent(search)}`,
         {},
         token
       );
-      setLogs(data.logs);
-      setTotalCount(data.totalCount);
+      setLogs(data.logs || []);
+      setTotalCount(data.totalCount || 0);
     } catch (err: any) {
-      console.error('Failed to load audit logs:', err.message);
+      setErrorMessage(`Failed to load audit logs: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -166,6 +168,13 @@ export const AuditLogsView: React.FC<{ token: string }> = ({ token }) => {
           {logs.length} <span className="font-normal text-slate-500">of {totalCount} records</span>
         </span>
       </div>
+      
+      {errorMessage && (
+        <div className="p-4 bg-red-950/60 border border-red-800 rounded-2xl text-red-300 text-xs flex items-center">
+          <AlertTriangle className="w-4 h-4 mr-2 text-red-400 flex-shrink-0" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
 
       {/* 3. Audit Logs Table */}
       <div className="bg-[#0D1322] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
@@ -195,8 +204,14 @@ export const AuditLogsView: React.FC<{ token: string }> = ({ token }) => {
                       {new Date(log.recordedAt).toLocaleString()}
                     </td>
                     <td className="py-3.5 px-3">
-                      <p className="font-bold text-white leading-tight">{log.actorName}</p>
-                      <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      <p className="font-bold text-white leading-tight">
+                        {log.actorName && log.actorName.trim().length > 0
+                          ? log.actorName
+                          : log.actorRole === 'TELEMATICS_SYSTEM'
+                          ? 'Telematics IoT Gateway'
+                          : 'Platform System'}
+                      </p>
+                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">
                         {log.actorEmail} • <span className="text-amber-400 font-semibold">{log.actorRole}</span>
                       </p>
                     </td>

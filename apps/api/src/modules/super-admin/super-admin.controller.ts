@@ -504,7 +504,7 @@ export class SuperAdminController {
 
   /**
    * GET /api/v1/super/audit-logs
-   * Fetches the immutable platform audit trail with synchronized parameter filtering (NFR-7.1)
+   * Fetches immutable audit trail with safe actor resolution (NFR-7.1)
    */
   public static async getAuditLogs(req: Request, res: Response): Promise<void> {
     try {
@@ -512,7 +512,7 @@ export class SuperAdminController {
       const params: any[] = [];
       const conditions: string[] = [];
 
-      // 1. Category Filter (e.g. BOOKING, VEHICLE, TENANT, CRITICAL)
+      // 1. Category Filter
       const catStr = category.toString().trim().toUpperCase();
       if (catStr && catStr !== "ALL") {
         params.push(`%${catStr}%`);
@@ -522,7 +522,7 @@ export class SuperAdminController {
         );
       }
 
-      // 2. Full-Text Search Filter (Actor, Email, Action, IP, UUID)
+      // 2. Full-Text Search
       const searchStr = search.toString().trim();
       if (searchStr.length > 0) {
         params.push(`%${searchStr}%`);
@@ -539,10 +539,10 @@ export class SuperAdminController {
       const whereSql =
         conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
-      // 3. Count Query Parameters (Snapshot before adding LIMIT)
+      // Snapshot parameters for the count query before adding LIMIT
       const countParams = [...params];
 
-      // 4. Append LIMIT parameter
+      // Add LIMIT parameter
       const limitNum = Math.min(
         100,
         Math.max(1, parseInt(limit.toString(), 10) || 50),
@@ -550,7 +550,6 @@ export class SuperAdminController {
       params.push(limitNum);
       const limitIdx = params.length;
 
-      // 5. Main Records Query
       const mainQuery = `
         SELECT 
           a.id,
@@ -562,8 +561,16 @@ export class SuperAdminController {
           a.ip_address as "ipAddress",
           a.changes,
           a.recorded_at as "recordedAt",
-          COALESCE(CONCAT(u.first_name, ' ', u.last_name), 'Platform System') as "actorName",
-          COALESCE(u.email, 'system@cyphrdrive.io') as "actorEmail"
+          CASE 
+            WHEN u.id IS NOT NULL THEN TRIM(CONCAT(u.first_name, ' ', u.last_name))
+            WHEN a.actor_role = 'TELEMATICS_SYSTEM' THEN 'Telematics IoT Gateway'
+            ELSE 'Automated System'
+          END AS "actorName",
+          CASE 
+            WHEN u.id IS NOT NULL THEN u.email
+            WHEN a.actor_role = 'TELEMATICS_SYSTEM' THEN 'telematics@cyphrdrive.io'
+            ELSE 'system@cyphrdrive.io'
+          END AS "actorEmail"
         FROM audit_logs a
         LEFT JOIN users u ON a.actor_id = u.id
         ${whereSql}
@@ -571,7 +578,6 @@ export class SuperAdminController {
         LIMIT $${limitIdx};
       `;
 
-      // 6. Total Count Query (Receives countParams with matching parameters)
       const countQuery = `
         SELECT COUNT(*)::int as count 
         FROM audit_logs a 
@@ -579,7 +585,6 @@ export class SuperAdminController {
         ${whereSql};
       `;
 
-      // Execute both queries with their corresponding parameter arrays
       const [result, countRes] = await Promise.all([
         pool.query(mainQuery, params),
         pool.query(countQuery, countParams),
