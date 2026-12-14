@@ -5,18 +5,19 @@ import {
   Car, 
   LogOut, 
   ShieldCheck, 
-  ChevronRight 
+  ShieldAlert
 } from 'lucide-react';
 import { SuperAdminLogin } from './components/SuperAdminLogin';
 import { GlobalPulseView } from './components/GlobalPulseView';
 import { AgencyTenantsView } from './components/AgencyTenantsView';
 import { MasterCatalogView } from './components/MasterCatalogView';
+import { AuditLogsView } from './components/AuditLogsView';
 
 const STORAGE_KEY = 'cyphrdrive_super_token';
 
 export default function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(STORAGE_KEY));
-  const [activeTab, setActiveTab] = useState<'pulse' | 'agencies' | 'catalog'>('pulse');
+  const [activeTab, setActiveTab] = useState<'pulse' | 'agencies' | 'catalog' | 'audit'>('pulse');
 
   const handleLogin = (jwt: string) => {
     localStorage.setItem(STORAGE_KEY, jwt);
@@ -77,6 +78,16 @@ export default function App() {
               <Car className="w-4 h-4" />
               <span>Master Catalog</span>
             </button>
+            
+            <button
+              onClick={() => setActiveTab('audit')}
+              className={`w-full p-3 rounded-xl flex items-center space-x-3 transition ${
+                activeTab === 'audit' ? 'bg-[#151D32] text-amber-400 border border-slate-700' : 'hover:bg-slate-800/40 hover:text-white'
+              }`}
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>Audit Trail & Security</span>
+            </button>
           </nav>
         </div>
 
@@ -95,12 +106,13 @@ export default function App() {
           </button>
         </div>
       </aside>
-
+      
       {/* Main Content Area */}
       <main className="flex-1 p-10 max-w-7xl">
         {activeTab === 'pulse' && <GlobalPulseView token={token} />}
         {activeTab === 'agencies' && <AgencyTenantsView token={token} />}
         {activeTab === 'catalog' && <MasterCatalogView token={token} />}
+        {activeTab === 'audit' && <AuditLogsView token={token} />}
       </main>
     </div>
   );
