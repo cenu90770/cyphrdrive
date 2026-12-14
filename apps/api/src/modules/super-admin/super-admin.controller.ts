@@ -501,4 +501,68 @@ export class SuperAdminController {
       res.status(500).json({ error: err.message });
     }
   }
+
+  /**
+   * GET /api/v1/super/audit-logs
+   * Fetches the immutable ptalform audit trail with filters (NFR-7.1)
+   */
+  public static async getAuditLogs(req: Request, res: Response): Promise<void> {
+    try {
+      const { category, search, limit = "50" } = req.query;
+      const params: any[] = [];
+      let whereClause = "WHERE 1=1";
+
+      // Category filters
+      if (category && category !== "ALL") {
+        params.push(`%${category.toString().toUpperCase()}%`);
+        whereClause += ` AND (a.action ILIKE $${params.length} OR a.resource_type ILIKE $${params.length})`;
+      }
+
+      // Search filter (actor, action, IP address, resource)
+      if (search && search.toString().trim().length > 0) {
+        params.push(`%${search.toString().trim()}%`);
+        whereClause += ` AND (
+          a.action ILIKE $${params.length}
+          OR a.ip_address ILIKE $${params.length}
+          OR a.resource_id::text ILIKE $${params.length}
+          OR u.email ILIKE $${params.length}
+          OR CONCAT(u.first_name, ' ', u.last_name) ILIKE $${params.length}
+        )`;
+      }
+
+      const query = `
+        SELECT 
+          a.id,
+          a.actor_id as "actorId",
+          a.actor_role as "actorRole",
+          a.action,
+          a.resource_type as "resourceType",
+          a.resource_id as "resourceId",
+          a.ip_address as "ipAddress",
+          a.changes,
+          a.recorded_at as "recordedAt",
+          COALESCE(CONCAT(u.first_name, ' ', u.last_name), 'Platform System') as "actorName",
+          COALESCE(u.email, 'system@cyphrdrive.io') as "actorEmail"
+        FROM audit_logs a
+        LEFT JOIN users u ON a.actor_id = u.id
+        ${whereClause}
+        ORDER BY a.recorded_at DESC
+        LIMIT ${parseInt(limit.toString(), 10)};
+      `;
+
+      const result = await pool.query(query);
+      const countRes = await pool.query(
+        "SELECT COUNT(*)::int as count FROM audit_logs;",
+      );
+
+      res.status(200).json({
+        totalCount: countRes.rows[0].count,
+        returnedCount: result.rowCount,
+        logs: result.rows,
+      });
+    } catch (err: any) {
+      console.error("[SuperAdminController] Get Audit Logs Error:", err);
+      res.status(500).json({ error: err.message });
+    }
+  }
 }

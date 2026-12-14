@@ -366,3 +366,10 @@ app.delete(
   requireRole(["SUPER_ADMIN"]),
   SuperAdminController.deleteMasterModel,
 );
+
+app.get(
+  "/api/v1/super/audit-logs",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN"]),
+  SuperAdminController.getAuditLogs,
+);
