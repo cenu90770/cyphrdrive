@@ -504,33 +504,54 @@ export class SuperAdminController {
 
   /**
    * GET /api/v1/super/audit-logs
-   * Fetches the immutable ptalform audit trail with filters (NFR-7.1)
+   * Fetches the immutable platform audit trail with synchronized parameter filtering (NFR-7.1)
    */
   public static async getAuditLogs(req: Request, res: Response): Promise<void> {
     try {
-      const { category, search, limit = "50" } = req.query;
+      const { category = "ALL", search = "", limit = "50" } = req.query;
       const params: any[] = [];
-      let whereClause = "WHERE 1=1";
+      const conditions: string[] = [];
 
-      // Category filters
-      if (category && category !== "ALL") {
-        params.push(`%${category.toString().toUpperCase()}%`);
-        whereClause += ` AND (a.action ILIKE $${params.length} OR a.resource_type ILIKE $${params.length})`;
+      // 1. Category Filter (e.g. BOOKING, VEHICLE, TENANT, CRITICAL)
+      const catStr = category.toString().trim().toUpperCase();
+      if (catStr && catStr !== "ALL") {
+        params.push(`%${catStr}%`);
+        const catIdx = params.length;
+        conditions.push(
+          `(a.action ILIKE $${catIdx} OR a.resource_type ILIKE $${catIdx})`,
+        );
       }
 
-      // Search filter (actor, action, IP address, resource)
-      if (search && search.toString().trim().length > 0) {
-        params.push(`%${search.toString().trim()}%`);
-        whereClause += ` AND (
-          a.action ILIKE $${params.length}
-          OR a.ip_address ILIKE $${params.length}
-          OR a.resource_id::text ILIKE $${params.length}
-          OR u.email ILIKE $${params.length}
-          OR CONCAT(u.first_name, ' ', u.last_name) ILIKE $${params.length}
-        )`;
+      // 2. Full-Text Search Filter (Actor, Email, Action, IP, UUID)
+      const searchStr = search.toString().trim();
+      if (searchStr.length > 0) {
+        params.push(`%${searchStr}%`);
+        const searchIdx = params.length;
+        conditions.push(`(
+          a.action ILIKE $${searchIdx}
+          OR a.ip_address ILIKE $${searchIdx}
+          OR a.resource_id::text ILIKE $${searchIdx}
+          OR u.email ILIKE $${searchIdx}
+          OR CONCAT(u.first_name, ' ', u.last_name) ILIKE $${searchIdx}
+        )`);
       }
 
-      const query = `
+      const whereSql =
+        conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+      // 3. Count Query Parameters (Snapshot before adding LIMIT)
+      const countParams = [...params];
+
+      // 4. Append LIMIT parameter
+      const limitNum = Math.min(
+        100,
+        Math.max(1, parseInt(limit.toString(), 10) || 50),
+      );
+      params.push(limitNum);
+      const limitIdx = params.length;
+
+      // 5. Main Records Query
+      const mainQuery = `
         SELECT 
           a.id,
           a.actor_id as "actorId",
@@ -545,18 +566,27 @@ export class SuperAdminController {
           COALESCE(u.email, 'system@cyphrdrive.io') as "actorEmail"
         FROM audit_logs a
         LEFT JOIN users u ON a.actor_id = u.id
-        ${whereClause}
+        ${whereSql}
         ORDER BY a.recorded_at DESC
-        LIMIT ${parseInt(limit.toString(), 10)};
+        LIMIT $${limitIdx};
       `;
 
-      const result = await pool.query(query);
-      const countRes = await pool.query(
-        "SELECT COUNT(*)::int as count FROM audit_logs;",
-      );
+      // 6. Total Count Query (Receives countParams with matching parameters)
+      const countQuery = `
+        SELECT COUNT(*)::int as count 
+        FROM audit_logs a 
+        LEFT JOIN users u ON a.actor_id = u.id 
+        ${whereSql};
+      `;
+
+      // Execute both queries with their corresponding parameter arrays
+      const [result, countRes] = await Promise.all([
+        pool.query(mainQuery, params),
+        pool.query(countQuery, countParams),
+      ]);
 
       res.status(200).json({
-        totalCount: countRes.rows[0].count,
+        totalCount: countRes.rows[0]?.count || 0,
         returnedCount: result.rowCount,
         logs: result.rows,
       });
