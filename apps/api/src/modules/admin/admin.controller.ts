@@ -7,7 +7,7 @@ import { runFleetCsvImport } from "./csv-import.service";
 export class AdminController {
   /**
    * GET /api/v1/admin/fleet/branches
-   * Returns active branch locations with coordinates, fleet capacity, and inventory metrics
+   * Returns active branch locations for the authenticated user's agency (FR-6.4, FR-11.1)
    */
   public static async getBranchLocations(
     req: Request,
@@ -17,16 +17,22 @@ export class AdminController {
       let agencyFilter = "";
       const params: any[] = [];
 
+      // Multi-tenant isolation: Super Admin sees all; others only see their agency's branches
       if (req.user!.role !== "SUPER_ADMIN") {
-        params.push(req.user!.userId);
-        agencyFilter = `
-          AND b.agency_id = (
-            SELECT b2.agency_id FROM branches b2 
-            JOIN fleet_admin_branches fab ON b2.id = fab.branch_id 
-            WHERE fab.user_id = $${params.length} 
-            LIMIT 1
-          )
-        `;
+        if (req.user!.agencyId) {
+          params.push(req.user!.agencyId);
+          agencyFilter = `AND b.agency_id = $${params.length}`;
+        } else {
+          params.push(req.user!.userId);
+          agencyFilter = `
+            AND b.agency_id = (
+              SELECT b2.agency_id FROM branches b2 
+              JOIN fleet_admin_branches fab ON b2.id = fab.branch_id 
+              WHERE fab.user_id = $${params.length} 
+              LIMIT 1
+            )
+          `;
+        }
       }
 
       const query = `
@@ -51,22 +57,23 @@ export class AdminController {
         ORDER BY b.created_at ASC;
       `;
 
-      const result = await pool.query(query);
+      // Pass `params` as the 2nd argument
+      const result = await pool.query(query, params);
 
       res.status(200).json({
         count: result.rowCount,
-        branches: result.rows.map((r) => ({
-          id: r.id,
-          name: r.name,
-          code: r.code,
-          address: r.address,
-          city: r.city,
-          phone: r.phone,
-          capacity: r.capacity,
-          latitude: parseFloat(r.latitude),
-          longitude: parseFloat(r.longitude),
-          totalVehicles: r.total_vehicles,
-          availableVehicles: r.available_vehicle,
+        branches: result.rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          code: row.code,
+          address: row.address,
+          city: row.city,
+          phone: row.phone,
+          capacity: row.capacity,
+          latitude: parseFloat(row.latitude),
+          longitude: parseFloat(row.longitude),
+          totalVehicles: row.total_vehicles,
+          availableVehicles: row.available_vehicles,
         })),
       });
     } catch (err: any) {

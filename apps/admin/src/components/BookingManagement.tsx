@@ -188,7 +188,7 @@ export const BookingManagement: React.FC<BookingManagementProps> = ({
                     <td className="py-3.5 px-3">{getStatusBadge(b.status)}</td>
                     <td className="py-3.5 px-4 text-right">
                       {/* Contextual Action Button */}
-                      <td className="py-3.5 px-4 text-right space-x-2">
+                      <span className="py-3.5 px-4 text-right space-x-2">
                       {/* View Official Fiscal Invoice Button */}
                       <button
                         onClick={() => handleViewInvoice(b.id)}
@@ -215,7 +215,7 @@ export const BookingManagement: React.FC<BookingManagementProps> = ({
                           Return Check-In
                         </button>
                       )}
-                    </td>
+                      </span>
                       {b.status === 'CONFIRMED' && (
                         <button
                           onClick={() => handleHandover(b.id)}

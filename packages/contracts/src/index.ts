@@ -9,6 +9,7 @@ export const UserRoleEnum = z.enum([
   "FLEET_ADMIN",
   "RENTER",
 ]);
+
 export type UserRole = z.infer<typeof UserRoleEnum>;
 
 export interface AuthenticatedUserClaims {
@@ -34,6 +35,7 @@ export interface FleetVehicle {
   ref: string;
   brand: string;
   model: string;
+  category?: string;
   transmission: "Manual gearbox" | "Automatic";
   fuel: "Petrol" | "Diesel";
   power: string;
