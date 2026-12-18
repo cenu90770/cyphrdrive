@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
+import { FleetVehicle } from "@cyphrdrive/contracts";
+import { VehicleCatalogService } from "../catalog/catalog.service";
 import { TelematicsService } from "../telematics/telematics.service";
 import { pool } from "../../config/db";
-import { FleetVehicle } from "@cyphrdrive/contracts";
 import { runFleetCsvImport } from "./csv-import.service";
 
 export class AdminController {
@@ -213,6 +214,28 @@ export class AdminController {
         return;
       }
 
+      // 1. Master vehicle catalog guard: vehicle MUST exist in master_vehicle_catalog
+      const isApproved = await VehicleCatalogService.isModelAuthorized(
+        brand,
+        model,
+      );
+      if (!isApproved) {
+        res.status(400).json({
+          error: `The vehicle model "${brand} ${model}" is not approved in the platform's Master Vehicle Catalog. Only platform-certified models can be onboarded.`,
+        });
+        return;
+      }
+
+      // 2. Fetch the vetted master specifications & studio cutout
+      const masterSpecs = await VehicleCatalogService.getSpecifications(
+        brand,
+        model,
+      );
+
+      // Default to official studio cutout if no custom photo is provided
+      const finalPhotos =
+        photos && photos.lenght > 0 ? photos : [masterSpecs.image];
+
       // Generate random VIN if not provided
       const finalVin =
         vin ||
@@ -250,11 +273,7 @@ export class AdminController {
             : "GASOLINE",
         parseFloat(ratePerDay),
         JSON.stringify(specs),
-        photos.length > 0
-          ? photos
-          : [
-              "https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&w=600&q=80",
-            ],
+        finalPhotos,
       ]);
 
       // Audit Log Entry (NFR-7.1)
