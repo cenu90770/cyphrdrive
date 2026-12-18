@@ -1,5 +1,16 @@
 import { Request, Response } from "express";
 import { pool } from "../../config/db";
+import { redis } from "../../config/redis";
+
+// Helper to flush master catalog
+const invalidateCatalogCache = async () => {
+  try {
+    const keys = await redis.keys("catalog:master_*");
+    if (keys.length > 0) {
+      await redis.del(...keys);
+    }
+  } catch (err: any) {}
+};
 
 export class SuperAdminController {
   /**
@@ -235,7 +246,10 @@ export class SuperAdminController {
         studioPhotoUrl,
         parseFloat(suggestedDailyRate),
       ]);
-      res.status(201).json({ success: true, model: result.rows[0] });
+
+      await invalidateCatalogCache();
+
+      await res.status(201).json({ success: true, model: result.rows[0] });
     } catch (err: any) {
       console.error("[SuperAdminController] Create Model Error:", err);
       res.status(500).json({ error: err.message });
@@ -465,6 +479,8 @@ export class SuperAdminController {
         return;
       }
 
+      await invalidateCatalogCache();
+
       res.status(200).json({ success: true, model: result.rows[0] });
     } catch (err: any) {
       console.error("[SuperAdminController] Update Model Error:", err);
@@ -491,6 +507,8 @@ export class SuperAdminController {
         res.status(404).json({ error: "Model not found." });
         return;
       }
+
+      await invalidateCatalogCache();
 
       res.status(200).json({
         success: true,
