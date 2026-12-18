@@ -1,257 +1,145 @@
-import { redis } from "../../config/redis";
-import { NormalizedOEMSpecs } from "./catalog.types";
-import { AutomotiveImageService } from "./automotive-image.service";
+import { pool } from '../../config/db';
+import { redis } from '../../config/redis';
+
+export interface NormalizedOemSpecs {
+  brand: string;
+  model: string;
+  type: string;
+  transmission: string;
+  fuel: string;
+  power: string;
+  cylinders: string;
+  doorCount: string;
+  seats: number;
+  climatisation: string;
+  airbags: string;
+  colour: string;
+  interior: string;
+  bags: string;
+  features: string[];
+  suggestedRate: string;
+  image: string;
+}
 
 export class VehicleCatalogService {
-  private static readonly CACHE_TTL_SECONDS = 3600 * 24 * 30; // 30-day cache
-
-  // Supported popular makes (can be expanded dynamically)
-  private static readonly SUPPORTED_MAKES = [
-    "Kia",
-    "Suzuki",
-    "MG",
-    "BMW",
-    "Audi",
-    "Volkswagen",
-    "Toyota",
-    "Peugeot",
-    "Renault",
-    "Citroen",
-    "Hyundai",
-    "Mercedes-Benz",
-    "Fiat",
-    "Skoda",
-    "Seat",
-    "Nissan",
-  ];
-
-  private static readonly NHTSA_API_PATH = "https://vpic.nhtsa.dot.gov/api";
+  private static readonly CACHE_TTL_SECONDS = 3600 * 24; // 24-hour cache in Redis
 
   /**
-   * Get List of supported vehicle brands/makes
+   * 1. Get List of Authorized Makes from Master Vehicle Catalog
    */
   public static async getMakes(): Promise<string[]> {
-    return this.SUPPORTED_MAKES.sort();
+    const cacheKey = 'catalog:master_makes';
+    try {
+      const cached = await redis.get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+
+    const result = await pool.query(
+      `SELECT DISTINCT make 
+       FROM master_vehicle_catalog 
+       WHERE is_active = TRUE 
+       ORDER BY make ASC;`
+    );
+
+    const makes = result.rows.map((r) => r.make);
+
+    try {
+      await redis.set(cacheKey, JSON.stringify(makes), 'EX', this.CACHE_TTL_SECONDS);
+    } catch (e) {}
+
+    return makes;
   }
 
   /**
-   * Get models for a specific make (from live API or cached catalogue)
+   * 2. Get Authorized Models for a specific Make from Master Vehicle Catalog
    */
   public static async getModels(make: string): Promise<string[]> {
-    const cacheKey = `catalog:models:${make.toLowerCase()}`;
-    const cached = await redis.get(cacheKey);
-    if (cached) return JSON.parse(cached);
-
-    let models: string[] = [];
+    const cleanMake = make.trim();
+    const cacheKey = `catalog:master_models:${cleanMake.toLowerCase()}`;
 
     try {
-      // Query NHTSA Free Public Automotive Database (Zero API key required)
-      const res = await fetch(
-        `${this.NHTSA_API_PATH}/vehicles/getmodelsformake/${encodeURIComponent(make)}?format=json`,
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (data.Results && Array.isArray(data.Results)) {
-          models = data.Results.map((m: any) => m.Model_Name)
-            .filter((name: string) => name && name.length < 30)
-            .slice(0, 25); // Top 25 models
-        }
-      }
-    } catch (err: any) {
-      console.warn(
-        `[CatalogService] External API model lookup failed for ${make}, using fallback list.`,
-      );
-    }
+      const cached = await redis.get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
 
-    // Default Fallback if external API is slow or lacks international trims
-    if (models.length === 0) {
-      const defaults: Record<string, string[]> = {
-        Kia: ["Picanto", "Rio", "Sportage", "Seltos", "Cerato"],
-        Suzuki: ["Baleno", "Swift", "Vitara", "Jimny", "Celerio"],
-        MG: ["ZS", "HS", "MG4 Electric", "MG5", "MG3"],
-        BMW: ["i4 eDrive40", "3 Series", "5 Series", "X1", "X3", "X5"],
-        Audi: ["Q5 Sportback", "A3 Sportback", "A4 Sedan", "Q3", "A6"],
-        Volkswagen: ["Golf 8", "Polo", "T-Roc", "Tiguan", "Passat"],
-        Peugeot: ["208", "2008", "308", "3008", "508"],
-        Renault: ["Clio", "Captur", "Megane", "Kadjar"],
-        Toyota: ["Yaris", "Corolla", "RAV4", "C-HR", "Land Cruiser"],
-      };
-
-      models = defaults[make] || [
-        "Standard Model",
-        "Comfort Trim",
-        "Executive",
-      ];
-    }
-
-    // Cache in Redis
-    await redis.set(
-      cacheKey,
-      JSON.stringify(models),
-      "EX",
-      this.CACHE_TTL_SECONDS,
+    const result = await pool.query(
+      `SELECT model 
+       FROM master_vehicle_catalog 
+       WHERE make ILIKE $1 AND is_active = TRUE 
+       ORDER BY model ASC;`,
+      [cleanMake]
     );
+
+    const models = result.rows.map((r) => r.model);
+
+    try {
+      await redis.set(cacheKey, JSON.stringify(models), 'EX', this.CACHE_TTL_SECONDS);
+    } catch (e) {}
+
     return models;
   }
 
   /**
-   * 3. Fetch Real-world OEM Technical Data & Specifications
+   * 3. Fetch Master Specifications & Official Studio Cutout for Make & Model
    */
-  public static async getSpecifications(
-    make: string,
-    model: string,
-  ): Promise<NormalizedOEMSpecs> {
-    const cacheKey = `catalog:specs:${make.toLowerCase()}:${model.toLowerCase().replace(/\s+/g, "_")}`;
-    const cached = await redis.get(cacheKey);
+  public static async getSpecifications(make: string, model: string): Promise<NormalizedOemSpecs> {
+    const cleanMake = make.trim();
+    const cleanModel = model.trim();
 
-    if (cached) {
-      console.log(
-        `⚡[Catalog Cache HIT] Serving specifications from Redis for ${make} ${model}`,
-      );
-      return JSON.parse(cached);
-    }
-
-    console.log(
-      `🌐 [Catalog Cache MISS] Querying live external automotive database for ${make} ${model}...`,
+    const result = await pool.query(
+      `SELECT * 
+       FROM master_vehicle_catalog 
+       WHERE make ILIKE $1 AND model ILIKE $2 AND is_active = TRUE 
+       LIMIT 1;`,
+      [cleanMake, cleanModel]
     );
 
-    let rawSpecs: any = {};
-
-    try {
-      // 1. Live Call to public Vehicle Specification Endpoint (e.g. NHTSA or Car Data Proxy)
-      const res = await fetch(
-        `${this.NHTSA_API_PATH}/vehicles/getmodelsformakeyear/make/${encodeURIComponent(make)}/vehicleType/car?format=json`,
-      );
-
-      if (res.ok) {
-        rawSpecs = res.json();
-      }
-    } catch (err: any) {
-      console.warn(
-        "[CatalogService] External API unreachable, generating normalized OEM estimation:",
-        err.message,
+    if (result.rows.length === 0) {
+      throw new Error(
+        `Model "${cleanMake} ${cleanModel}" is not registered in the Master Vehicle Catalog. Contact platform administrator.`
       );
     }
 
-    // 2. Intelligent Data Normalization & Estimation Algorithm
-    const isSuv = [
-      "ZS",
-      "Q5",
-      "X1",
-      "X3",
-      "X5",
-      "Vitara",
-      "Sportage",
-      "Tiguan",
-      "2008",
-      "3008",
-      "RAV4",
-    ].some((kw) => model.toUpperCase().includes(kw.toUpperCase()));
+    const row = result.rows[0];
+    const isSuv = row.category.toUpperCase().includes('SUV');
+    const isElectric = row.fuel_type.toUpperCase().includes('ELEC');
 
-    const isElectric = ["i4", "Electric", "EV", "ID.3", "ID.4", "MG4"].some(
-      (kw) => model.toUpperCase().includes(kw.toUpperCase()),
-    );
-
-    const isDiesel = ["Diesel", "TDI", "d", "D", "BlueHDi"].some((kw) =>
-      model.toUpperCase().includes(kw.toUpperCase()),
-    );
-
-    // Compute realistic power & engine metrics based on make and model category
-    let powerKw = isElectric ? 250 : isSuv ? 110 : 66;
-    let powerHp = Math.round(powerKw * 1.36);
-    let cylinders = isElectric ? "0" : "4";
-    let fuelType = isElectric ? "Electric" : isDiesel ? "Diesel" : "Petrol";
-    let transmission = isElectric || isSuv ? "Automatic" : "Manual gearbox";
-    let suggestedRate = isElectric ? "240,00" : isSuv ? "149,00" : "89,99";
-
-    // Model specific refinements
-    if (model.toLowerCase().includes("picanto")) {
-      powerKw = 63;
-      powerHp = 86;
-      transmission = "Manual gearbox";
-      suggestedRate = "89,99";
-    } else if (model.toLowerCase().includes("baleno")) {
-      powerKw = 66;
-      powerHp = 90;
-      transmission = "Manual gearbox";
-      suggestedRate = "199,99";
-    } else if (model.toLowerCase().includes("zs")) {
-      powerKw = 84;
-      powerHp = 114;
-      transmission = "Automatic";
-      suggestedRate = "139,99";
-    } else if (model.toLowerCase().includes("i4")) {
-      powerKw = 250;
-      powerHp = 340;
-      transmission = "Automatic";
-      suggestedRate = "240,00";
-    }
-
-    // Real Studio Press Cutout from Automotive Image Service
-    const vehicleImage = await AutomotiveImageService.queryAutomotivePhoto(
-      make,
-      model,
-    );
-
-    const normalized: NormalizedOEMSpecs = {
-      brand: make,
-      model,
-      type: isSuv ? "SUV" : "Car",
-      transmission,
-      fuel: fuelType,
-      power: `${powerKw} kW (${powerHp} hp)`,
-      cylinders,
-      doorCount: isSuv ? "5" : "4/5",
-      seats: 5,
-      climatisation:
-        isSuv || isElectric
-          ? "Automatic Climate Control"
-          : "Automatic Air Conditioning",
-      airbags:
-        isSuv || isElectric ? "Front, Side & Curtain Airbags" : "Front Airbags",
-      colour: "White",
-      interior: isSuv ? "Leatherette, Black" : "Cloth, Other",
-      bags: isSuv ? "3x Large, 2x Small" : "1x Large, 1x Small",
+    return {
+      brand: row.make,
+      model: row.model,
+      type: isSuv ? 'SUV' : 'Car',
+      transmission: row.transmission,
+      fuel: row.fuel_type,
+      power: row.power,
+      cylinders: String(row.cylinders || 4),
+      doorCount: row.door_count || '4/5',
+      seats: row.seats || 5,
+      climatisation: isSuv || isElectric ? 'Automatic Climate Control' : 'Automatic Air Conditioning',
+      airbags: isSuv || isElectric ? 'Front, Side & Curtain Airbags' : 'Front Airbags',
+      colour: 'White',
+      interior: isSuv ? 'Leatherette, Black' : 'Cloth, Other',
+      bags: isSuv ? '3x Large, 2x Small' : '1x Large, 1x Small',
       features: isElectric
-        ? [
-            "ABS",
-            "Ambient lighting",
-            "Central locking",
-            "Isofix",
-            "Bluetooth",
-            "Keyless entry",
-            "Cruise control",
-          ]
+        ? ['ABS', 'Ambient lighting', 'Central locking', 'Isofix', 'Bluetooth', 'Keyless entry', 'Cruise control']
         : isSuv
-          ? [
-              "ABS",
-              "Ambient lighting",
-              "Central locking",
-              "Isofix",
-              "Bluetooth",
-              "Cruise control",
-            ]
-          : [
-              "ABS",
-              "Ambient lighting",
-              "Central locking",
-              "Isofix",
-              "Bluetooth",
-              "CD player",
-            ],
-      suggestedRate,
-      image:
-        vehicleImage || "https://via.placeholder.com/400x200?text=No+Image",
+        ? ['ABS', 'Ambient lighting', 'Central locking', 'Isofix', 'Bluetooth', 'Cruise control']
+        : ['ABS', 'Ambient lighting', 'Central locking', 'Isofix', 'Bluetooth', 'CD player'],
+      suggestedRate: parseFloat(row.suggested_daily_rate).toFixed(2).replace('.', ','),
+      image: row.studio_photo_url,
     };
+  }
 
-    // 3. Cache the normalized specification payload in Redis (30 Days TTL)
-    await redis.set(
-      cacheKey,
-      JSON.stringify(normalized),
-      "EX",
-      this.CACHE_TTL_SECONDS,
+  /**
+   * 4. Validation Guard: Check if a make and model is approved in the master catalog
+   */
+  public static async isModelAuthorized(make: string, model: string): Promise<boolean> {
+    const result = await pool.query(
+      `SELECT id 
+       FROM master_vehicle_catalog 
+       WHERE make ILIKE $1 AND model ILIKE $2 AND is_active = TRUE 
+       LIMIT 1;`,
+      [make.trim(), model.trim()]
     );
-
-    return normalized;
+    return result.rows.length > 0;
   }
 }
