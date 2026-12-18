@@ -652,6 +652,17 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
               {/* STEP 1: TECHNICAL DATA */}
               {currentStep === 1 && (
                 <div className="space-y-3">
+                  {/* Master Catalog Verification Badge */}
+                  <div className="p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-center justify-between text-xs text-amber-800 font-semibold mb-2">
+                    <span className="flex items-center">
+                      <Sparkles className="w-4 h-4 mr-1.5 text-amber-600 flex-shrink-0" />
+                      Showing platform-certified models from the Master Vehicle Catalog
+                    </span>
+                    <span className="text-[10px] font-mono font-bold bg-amber-200/60 text-amber-900 px-2 py-0.5 rounded">
+                      OEM Vetted
+                    </span>
+                  </div>
+
                   <div className="grid grid-cols-3 items-center gap-2">
                     <label className="text-slate-600 font-medium">Type</label>
                     <select
@@ -665,10 +676,10 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                     </select>
                   </div>
 
-                  {/* 1. SEARCHABLE BRAND LOOKUP */}
+                  {/* 1. SEARCHABLE BRAND LOOKUP (ONLY MASTER CATALOG MAKES) */}
                   <SearchableLookup
                     label="Brand"
-                    placeholder="Select brand"
+                    placeholder="Select brand from catalog"
                     value={formData.brand}
                     options={availableMakes}
                     required
@@ -676,10 +687,10 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                     onSelect={handleBrandSelect}
                   />
 
-                  {/* 2. SEARCHABLE MODEL LOOKUP */}
+                  {/* 2. SEARCHABLE MODEL LOOKUP (ONLY MASTER CATALOG MODELS) */}
                   <SearchableLookup
                     label="Model"
-                    placeholder={!formData.brand ? 'Select brand first' : 'Select model'}
+                    placeholder={!formData.brand ? 'Select brand first' : 'Select certified model'}
                     value={formData.model}
                     options={availableModels}
                     disabled={!formData.brand}
