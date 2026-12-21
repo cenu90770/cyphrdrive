@@ -90,6 +90,13 @@ app.post(
   AdminController.createVehicle,
 );
 
+app.delete(
+  "/api/v1/admin/fleet/empty-pool",
+  authenticateToken,
+  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER", "FLEET_ADMIN"]),
+  AdminController.emptyFleetPool,
+);
+
 app.get(
   "/api/v1/admin/fleet/generate-ref",
   authenticateToken,
