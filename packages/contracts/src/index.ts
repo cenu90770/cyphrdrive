@@ -46,6 +46,8 @@ export interface FleetVehicle {
   ratePerDay: string;
   image?: string;
   licensePlate?: string;
+  branchId?: string; // Assigned branch ID
+  branchName?: string; // Assigned branch name
   specs?: any;
   leasing?: any;
   insurance?: any;
