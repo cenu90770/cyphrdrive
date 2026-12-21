@@ -3,6 +3,7 @@ import { FleetVehicle } from "@cyphrdrive/contracts";
 import { VehicleCatalogService } from "../catalog/catalog.service";
 import { TelematicsService } from "../telematics/telematics.service";
 import { pool } from "../../config/db";
+import { redis } from "../../config/redis";
 import { runFleetCsvImport } from "./csv-import.service";
 
 export class AdminController {
@@ -1387,6 +1388,148 @@ export class AdminController {
     } catch (err: any) {
       console.error("[AdminController] Import CSV Error:", err);
       res.status(500).json({ error: err.message });
+    }
+  }
+
+  /**
+   * DELETE /api/v1/admin/fleet/empty-pool
+   * Safely empties the fleet for the authenticated user's agency (Multi-tenant isolated)
+   * @param req
+   * @param res
+   */
+  public static async emptyFleetPool(req: Request, res: Response) {
+    const client = await pool.connect();
+
+    try {
+      const user = req.user!;
+      let agencyId = user.agencyId;
+
+      // 1. Resolve agency_id if not directly available in token
+      if (!agencyId && user.role !== "SUPER_ADMIN") {
+        const agencyRes = await client.query(
+          `SELECT b.agency_id 
+           FROM branches b 
+           JOIN fleet_admin_branches fab ON b.id = fab.branch_id 
+           WHERE fab.user_id = $1 
+           LIMIT 1;`,
+          [user.userId],
+        );
+
+        agencyId = agencyRes.rows[0]?.agency_id;
+      }
+
+      await client.query("BEGIN");
+
+      // 2. Identify vehicle IDs strictly belonging to this agency (or all if SUPER_ADMIN)
+      let vehicleIdsQuery = `
+        SELECT v.id
+        FROM vehicles v
+        JOIN branches b ON v.branch_id = b.id
+      `;
+      const queryParams: any[] = [];
+
+      if (user.role !== "SUPER_ADMIN") {
+        if (!agencyId) {
+          await client.query("ROLLBACK");
+          res
+            .status(400)
+            .json({ error: "No agency context found for this administrator." });
+          return;
+        }
+        queryParams.push(agencyId);
+        vehicleIdsQuery += ` WHERE b.agency_id = $1`;
+      }
+
+      const targetVehicles = await client.query(vehicleIdsQuery, queryParams);
+      const vehicleIds: string[] = targetVehicles.rows.map((r) => r.id);
+
+      if (vehicleIds.length === 0) {
+        await client.query("ROLLBACK");
+        res.status(400).json({
+          success: true,
+          count: 0,
+          message: "Fleet is already empty.",
+        });
+        return;
+      }
+
+      // 3. Delete dependent child records in proper relational order
+      // 3.1. Delete inspection records
+      await client.query(
+        `DELETE FROM inspection_records WHERE vehicle_id = ANY($1::uuid[]);`,
+        [vehicleIds],
+      );
+
+      // 3.2. Delete invoices and payments linked to bookings of these vehicles
+      await client.query(
+        `
+        DELETE FROM invoices WHERE booking_id IN (
+          SELECT id FROM bookings WHERE vehicle_id = ANY($1::uuid[])
+        );
+      `,
+        [vehicleIds],
+      );
+
+      await client.query(
+        `
+        DELETE FROM payment_transactions WHERE booking_id IN (
+          SELECT id FROM bookings WHERE vehicle_id = ANY($1::uuid[])
+        );
+      `,
+        [vehicleIds],
+      );
+
+      // 3.3. Delete bookings
+      await client.query(
+        `DELETE FROM bookings WHERE vehicle_id = ANY($1::uuid[]);`,
+        [vehicleIds],
+      );
+
+      // 3.4. Delete telemetry logs
+      await client.query(
+        `DELETE FROM telemetry_logs WHERE vehicle_id = ANY($1::uuid[]);`,
+        [vehicleIds],
+      );
+
+      // 3.5. Finally, delete vehicles
+      const deleteResult = await client.query(
+        `DELETE FROM vehicles WHERE id = ANY($1::uuid[]) RETURNING id;`,
+        [vehicleIds],
+      );
+      const deletedCount = deleteResult.rowCount || 0;
+
+      // 4. Audit Log Entry (NFR-7.1)
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, actor_role, action, resource_type, resource_id, ip_address, changes)
+         VALUES ($1, $2, 'EMPTY_FLEET_POOL', 'FLEET', $3, '127.0.0.1', $4);`,
+        [
+          user.userId,
+          user.role,
+          vehicleIds[0],
+          JSON.stringify({ deletedCount, agencyId }),
+        ],
+      );
+
+      await client.query("COMMIT");
+
+      // 5. Invalidate Redis vehicle cache
+      try {
+        const keys = await redis.keys("vehicle:*");
+        if (keys.length > 0) {
+          await redis.del(...keys);
+        }
+      } catch (e) {}
+
+      console.log(
+        `🧹 [Fleet] Agency ${agencyId || "ALL"} emptied ${deletedCount} vehicles.`,
+      );
+      res.status(200).json({ success: true, count: deletedCount });
+    } catch (err: any) {
+      await client.query("ROLLBACK");
+      console.error("[AdministratorController] Emptying Fleet Error:", err);
+      res.status(500).json({ error: err.message });
+    } finally {
+      client.release();
     }
   }
 }
