@@ -51,6 +51,7 @@ const SearchableLookup: React.FC<SearchableLookupProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
+
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -188,10 +189,13 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
   const [loadingModels, setLoadingModels] = useState<boolean>(false);
   const [fetchingSpecs, setFetchingSpecs] = useState<boolean>(false);
   const [autofillNotice, setAutofillNotice] = useState<string | null>(null);
+  // Available agency branches
+  const [agencyBranches, setAgencyBranches] = useState<any[]>([]);
 
   // Form State
   const [formData, setFormData] = useState({
     // Step 1: Technical Data
+    branchId: '',
     type: 'Car',
     brand: '',
     model: '',
@@ -255,8 +259,22 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     '4. Insurance information',
     '5. Rental information',
   ];
+  
+  // 1. Load Agency Branches
+  useEffect(() => {
+    async function loadBranches() {
+      try {
+        const res = await apiRequest<{ branches: any[] }>('/admin/fleet/branches', {}, adminToken);
+        if (res.branches && res.branches.length > 0) {
+          setAgencyBranches(res.branches);
+          setFormData((prev) => ({ ...prev, branchId: res.branches[0].id }));
+        }
+      } catch (e) {}
+    }
+    loadBranches();
+  }, [adminToken]);
 
-  // 1. Fetch Live Brands / Makes on Mount
+  // 2. Fetch Live Brands / Makes on Mount
   useEffect(() => {
     async function loadMakes() {
       try {
@@ -269,7 +287,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     loadMakes();
   }, [adminToken]);
 
-  // 2. Fetch Models when Brand is Selected
+  // 3. Fetch Models when Brand is Selected
   const handleBrandSelect = async (selectedBrand: string) => {
     setFormData((prev) => ({
       ...prev,
@@ -294,7 +312,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
     }
   };
 
-  // 3. Fetch car specifications and auto-generated reference when Model is Selected
+  // 4. Fetch car specifications and auto-generated reference when Model is Selected
   const handleModelSelect = async (selectedModel: string) => {
     if (!formData.brand || !selectedModel) return;
 
@@ -444,6 +462,7 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
         {
           method: 'POST',
           body: JSON.stringify({
+            branchId: formData.branchId,
             brand: formData.brand,
             model: formData.model,
             year: parseInt(formData.firstReg.split('.')[1] || '2026', 10),
@@ -662,6 +681,24 @@ export const VehicleOnboardingWizard: React.FC<OnboardingProps> = ({ adminToken,
                       OEM Vetted
                     </span>
                   </div>
+                  
+                  {/* Assigned Branch Hub Selector (FR-6.5) */}
+                  {agencyBranches.length > 0 && (
+                    <div className="grid grid-cols-3 items-center gap-2 pb-2 border-b border-slate-100">
+                      <label className="text-slate-600 font-medium">Assigned Branch Hub</label>
+                      <select
+                        className="col-span-2 border border-slate-200 rounded-lg p-2 bg-white text-slate-800 font-bold"
+                        value={formData.branchId}
+                        onChange={(e) => setFormData({ ...formData, branchId: e.target.value })}
+                      >
+                        {agencyBranches.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            📍 {b.name} ({b.city})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-3 items-center gap-2">
                     <label className="text-slate-600 font-medium">Type</label>
