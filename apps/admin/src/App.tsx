@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Filter, LayoutGrid, List, RefreshCw } from 'lucide-react';
+import { Plus, Filter, LayoutGrid, List, RefreshCw, Trash2 } from 'lucide-react';
 import { AdminSidebar, NavTab } from './components/AdminSidebar';
 import { AdminHeader } from './components/AdminHeader';
 import { FleetTable } from './components/FleetTable';
@@ -17,6 +17,7 @@ import { FleetVehicle } from '@cyphrdrive/contracts';
 import { FleetEmptyState } from './components/FleetEmptyState';
 import { BranchManagementView } from './components/BranchManagementView';
 import { AgencyRegisterPage } from './components/AgencyRegisterPage';
+import { EmptyFleetModal } from './components/EmptyFleetModal';
 import { apiRequest } from './lib/api';
 
 const TOKEN_STORAGE_KEY = 'cyphrdrive_admin_token';
@@ -51,6 +52,7 @@ export default function App() {
   const [isBookingWizardOpen, setIsBookingWizardOpen] = useState<boolean>(false);
   const [isOnboarding, setIsOnboarding] = useState<boolean>(false);
   const [showFilterBar, setShowFilterBar] = useState<boolean>(true);
+  const [isEmptyFleetModalOpen, setIsEmptyFleetModalOpen] = useState<boolean>(false);
 
   // Live Data States
   const [vehicles, setVehicles] = useState<FleetVehicle[]>([]);
@@ -305,12 +307,24 @@ export default function App() {
                   {/* Toolbar */}
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center space-x-3">
+                      
                       <button 
                         onClick={() => setIsOnboarding(true)}
                         className="px-4 py-2 border-2 border-blue-600 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl flex items-center transition shadow-sm"
                       >
                         <Plus className="w-4 h-4 mr-1.5" /> Add Item
                       </button>
+                      
+                      {/* Empty Pool Button (Visible only when vehicles exist) */}
+                      {vehicles.length > 0 && (
+                        <button 
+                          onClick={() => setIsEmptyFleetModalOpen(true)}
+                          className="px-3 py-2 border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs rounded-xl flex items-center transition shadow-sm"
+                          title="Empty the fleet pool for this agency"
+                        >
+                          <Trash2 className="w-4 h-4 mr-1.5" /> Empty Pool
+                        </button>
+                      )}
 
                       {showFilterBar && (
                         <div className={`flex items-center space-x-2 transition-opacity ${vehicles.length === 0 ? 'opacity-40 pointer-events-none' : ''}`}>
@@ -392,6 +406,19 @@ export default function App() {
                       }}
                     />
                   )}
+                  
+                  {/* Empty Fleet Safety Modal */}
+                  {isEmptyFleetModalOpen && (
+                    <EmptyFleetModal
+                      vehicleCount={vehicles.length}
+                      adminToken={adminToken!}
+                      onClose={() => setIsEmptyFleetModalOpen(false)}
+                      onSuccess={() => {
+                        setIsEmptyFleetModalOpen(false);
+                        fetchFleetVehicles();
+                      }}
+                      />
+                    )}
                 </div>
               )}
 
