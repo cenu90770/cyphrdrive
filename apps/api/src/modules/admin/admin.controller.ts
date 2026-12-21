@@ -203,15 +203,44 @@ export class AdminController {
         return;
       }
 
-      // Default to fleet admin's primary assigned branch if not explicitly provided
-      const targetBranchId =
+      // 1. Resolve Target Branch (Explicit -> Assigned -> Agency Primary -> System Default)
+      let targetBranchId =
         branchId || (req.user!.branchIds && req.user!.branchIds[0]);
 
       if (!targetBranchId) {
-        res.status(400).json({
-          error:
-            "A valid branch assignment is required for vehicle onboarding.",
-        });
+        // Find the primary branch belonging to the user's agency
+        const agencyRes = await pool.query(
+          `SELECT b.id 
+           FROM branches b 
+           WHERE b.agency_id = (
+             SELECT b2.agency_id FROM branches b2 
+             JOIN fleet_admin_branches fab ON b2.id = fab.branch_id 
+             WHERE fab.user_id = $1 
+             LIMIT 1
+           )
+           ORDER BY b.created_at ASC 
+           LIMIT 1;`,
+          [req.user!.userId],
+        );
+
+        targetBranchId = agencyRes.rows[0]?.id;
+      }
+
+      // Fallback for Super Admin or single-branch environments
+      if (!targetBranchId) {
+        const fallbackBranch = await pool.query(
+          `SELECT id FROM branches ORDER BY created_at ASC LIMIT 1;`,
+        );
+        targetBranchId = fallbackBranch.rows[0]?.id;
+      }
+
+      if (!targetBranchId) {
+        res
+          .status(400)
+          .json({
+            error:
+              "A valid branch assignment is required for vehicle onboarding.",
+          });
         return;
       }
 
