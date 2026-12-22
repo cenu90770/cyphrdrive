@@ -160,6 +160,13 @@ app.get(
   AdminController.getVehicleTrajectory,
 );
 
+app.put(
+  "/api/v1/admin/fleet/vehicles/:id/branch",
+  authenticateToken,
+  requireRole(["FLEET_ADMIN", "AGENCY_MANAGER", "SUPER_ADMIN"]),
+  AdminController.reassignVehicleBranch,
+);
+
 app.get(
   "/api/v1/admin/dashboard/kpis",
   authenticateToken,

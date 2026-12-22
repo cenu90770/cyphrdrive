@@ -235,12 +235,10 @@ export class AdminController {
       }
 
       if (!targetBranchId) {
-        res
-          .status(400)
-          .json({
-            error:
-              "A valid branch assignment is required for vehicle onboarding.",
-          });
+        res.status(400).json({
+          error:
+            "A valid branch assignment is required for vehicle onboarding.",
+        });
         return;
       }
 
@@ -1423,8 +1421,6 @@ export class AdminController {
   /**
    * DELETE /api/v1/admin/fleet/empty-pool
    * Safely empties the fleet for the authenticated user's agency (Multi-tenant isolated)
-   * @param req
-   * @param res
    */
   public static async emptyFleetPool(req: Request, res: Response) {
     const client = await pool.connect();
@@ -1559,6 +1555,98 @@ export class AdminController {
       res.status(500).json({ error: err.message });
     } finally {
       client.release();
+    }
+  }
+
+  /**
+   * PUT /api/v1/admin/fleet/vehicle/:id/branch
+   * Transfers a vehicle to a different branch hub (FR-6.1, FR-6.5, NFR-7.1)
+   * @param req
+   * @param res
+   */
+  public static async reassignVehicleBranch(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { branchId } = req.body;
+
+      if (!branchId) {
+        res.status(400).json({ error: "Target branchId is required." });
+        return;
+      }
+
+      // 1. Verify target branch exists
+      const branchRes = await pool.query(
+        `SELECT id, name, code, capacity, FROM branches WHERE id = $1;`,
+        [branchId],
+      );
+      if (branchRes.rows.length === 0) {
+        res.status(400).json({ error: "Target branch hub not found." });
+        return;
+      }
+      const targetBranch = branchRes.rows[0];
+
+      // 2. Check branch parking capacity
+      const countRes = await pool.query(
+        `SELECT COUNT(*)::int as count FROM vehicles WHERE branch_id = $1;`,
+        [branchId],
+      );
+
+      if (countRes.rows[0].count >= targetBranch.capacity) {
+        res.status(400).json({
+          error: `Branch ${targetBranch.name} is at maximum capacity (${targetBranch.capacity} bays)`,
+        });
+        return;
+      }
+
+      // 3. Update vehicle branch assignment
+      const result = await pool.query(
+        `UPDATE vehicles
+        SET branch_id = $1, updated_at = NOW()
+        WHERE id = $2
+        RETURNING id, make, model, reference, license_plate;`,
+        [branchId, id],
+      );
+
+      if (result.rows.length === 0) {
+        res.status(404).json({ error: "Vehicle not found." });
+        return;
+      }
+      const vehicle = result.rows[0];
+
+      // 4. Invalidate Redis vehicle cache
+      try {
+        const keys = await redis.keys("vehicle:*");
+        if (keys.length > 0) await redis.del(...keys);
+      } catch (e) {}
+
+      // 5. Record Audit log (NFR-7.1)
+      await pool.query(
+        `INSERT INTO audit_logs (actor_id, actor_role, action, resource_type, resource_id, ip_address, changes)
+         VALUES ($1, $2, 'VEHICLE_REASSIGNED_BRANCH', 'VEHICLE', $3, '127.0.0.1', $4);`,
+        [
+          req.user!.userId,
+          req.user!.role,
+          vehicle.id,
+          JSON.stringify({
+            vehicleRef: vehicle.reference,
+            newBranchId: targetBranch.id,
+            newBranchName: targetBranch.name,
+          }),
+        ],
+      );
+
+      res.status(200).json({
+        success: true,
+        message: `Successfully transferred vehicle ${vehicle.make} ${vehicle.model} to ${targetBranch.name}`,
+        vehicle,
+        branch: targetBranch,
+      });
+    } catch (err: any) {
+      console.error("[AdminController] Reassign Branch Error:", err);
+      res.status(500).json({ error: err.message });
     }
   }
 }
