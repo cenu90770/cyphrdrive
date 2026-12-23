@@ -1,16 +1,17 @@
 import React from 'react';
 import { 
   ArrowLeft, Settings2, Zap, Fuel, Calendar, Gauge, 
-  Users, Briefcase, Info, ChevronUp 
+  Users, Briefcase, Info, ChevronUp, Building2 
 } from 'lucide-react';
-import { FleetVehicle } from '../data/fleetData';
+import { FleetVehicle } from '@cyphrdrive/contracts';
 
 interface DetailsProps {
   vehicle: FleetVehicle;
   onBack: () => void;
+  onReassignClick?: () => void;
 }
 
-export const VehicleDetailsView: React.FC<DetailsProps> = ({ vehicle, onBack }) => {
+export const VehicleDetailsView: React.FC<DetailsProps> = ({ vehicle, onBack, onReassignClick }) => {
   return (
     <div className="space-y-6">
       <button
@@ -95,6 +96,27 @@ export const VehicleDetailsView: React.FC<DetailsProps> = ({ vehicle, onBack }) 
                 <Briefcase className="w-4 h-4 text-slate-400" />
                 <span>1x small bag</span>
               </div>
+            </div>
+            
+            {/* Assigned Branch Hub & Location Card */}
+            <div className="p-4 bg-purple-50/60 border border-purple-200/80 rounded-2xl flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="p-2.5 bg-purple-600 text-white rounded-xl">
+                  <Building2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-purple-700 tracking-wider">Stationed Branch Hub</span>
+                  <p className="text-sm font-black text-slate-900">{vehicle.branchName || 'Main Hub'}</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onReassignClick}
+                className="px-4 py-2 bg-white hover:bg-purple-100 text-purple-700 font-bold text-xs rounded-xl border border-purple-300 transition shadow-sm"
+              >
+                Transfer Branch Hub
+              </button>
             </div>
 
             {/* Collapsible Info Cards: Leasing & Insurance */}
