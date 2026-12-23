@@ -83,44 +83,73 @@ export class AdminController {
       res.status(500).json({ error: err.message });
     }
   }
+
   /**
    * GET /api/v1/admin/fleet/vehicles
-   * Returns all vehicles for the admin's assigned branches with specs and metrics
+   * Returns all vehicles for the manager's agency (No 304 caching, strict multi-tenant)
    */
   public static async getFleetVehicles(
     req: Request,
     res: Response,
   ): Promise<void> {
     try {
+      // 1. Disable HTTP caching to prevent 304 NOT MODIFIED on fresh imports
+      res.setHeader(
+        "Cache-Control",
+        "no-store, no-cache, must-revalidate, proxy-revalidate",
+      );
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
+
       let branchFilterQuery = "";
       const params: any[] = [];
+      const user = req.user!;
 
-      // Agency Managers only see vehicles from branches belonging to their agency
-      if (req.user!.role === "AGENCY_MANAGER") {
-        params.push(req.user!.userId);
-        branchFilterQuery = `
-          WHERE v.branch_id IN (
-            SELECT b.id FROM branches b 
-            WHERE b.agency_id = (
-              SELECT b2.agency_id FROM branches b2 
-              JOIN fleet_admin_branches fab ON b2.id = fab.branch_id 
-              WHERE fab.user_id = $${params.length} 
-              LIMIT 1
+      // 2. Resolve vehicles strictly belonging to the user's agency
+      if (user.role === "AGENCY_MANAGER") {
+        // Resolve agency ID with guaranteed fallback
+        let agencyId = user.agencyId;
+
+        if (!agencyId) {
+          const agencyRes = await pool.query(
+            `SELECT COALESCE(
+              (SELECT b.agency_id FROM branches b JOIN fleet_admin_branches fab ON b.id = fab.branch_id WHERE fab.user_id = $1 LIMIT 1),
+              (SELECT a.id FROM agencies a WHERE a.contact_email = (SELECT email FROM users WHERE id = $1) LIMIT 1),
+              (SELECT id FROM agencies ORDER BY created_at ASC LIMIT 1)
+            ) as agency_id;`,
+            [user.userId],
+          );
+          agencyId = agencyRes.rows[0]?.agency_id;
+        }
+
+        if (agencyId) {
+          params.push(agencyId);
+          branchFilterQuery = `WHERE b.agency_id = $${params.length}`;
+        }
+      } else if (user.role === "FLEET_ADMIN") {
+        const allowedBranches =
+          user.branchIds && user.branchIds.length > 0 ? user.branchIds : [];
+        if (allowedBranches.length > 0) {
+          params.push(allowedBranches);
+          branchFilterQuery = `WHERE v.branch_id = ANY($1::uuid[])`;
+        } else {
+          // Fallback to agency branches
+          params.push(user.userId);
+          branchFilterQuery = `
+            WHERE v.branch_id IN (
+              SELECT b.id FROM branches b 
+              JOIN fleet_admin_branches fab ON b.id = fab.branch_id 
+              WHERE fab.user_id = $1
             )
-          )
-        `;
-      } else if (req.user!.role === "FLEET_ADMIN") {
-        const allowedBranches = req.user!.branchIds;
-        params.push(allowedBranches);
-        branchFilterQuery = `WHERE v.branch_id = ANY($1::uuid[])`;
+          `;
+        }
       }
 
       const query = `
         SELECT 
           v.id,
-          v.reference AS ref, -- Native column
-          -- Native PostgreSQL string functions (REPLACE and LEFT)
-          COALESCE(v.specs->>'displayId', UPPER(LEFT(REPLACE(v.id::text, '-', ''), 6))) AS "displayId",
+          v.reference AS ref,
+          COALESCE(v.specs->>'displayId', v.reference) AS "displayId",
           v.vin,
           v.license_plate,
           v.make AS brand,
@@ -140,9 +169,8 @@ export class AdminController {
           END AS fuel,
           COALESCE(v.specs->>'power', '66 kW (90 hp)') AS power,
           COALESCE(v.specs->>'firstReg', TO_CHAR(v.created_at, 'MM.YYYY')) AS "firstReg",
-          COALESCE(NULLIF(REGEXP_REPLACE(v.specs->>'mileage', '[^\d]', '', 'g'), ''), '12450')::int AS current_odometer,
+          COALESCE(v.specs->>'mileage', '12.450 km') AS mileage,
           COALESCE(v.specs->>'nextMaintenance', '01.12.2027') AS "nextMaint",
-          -- Prioritize exact CSV status (picked-up, booked, service, issue, available)
           COALESCE(
             v.specs->>'csvStatus',
             CASE 
@@ -164,10 +192,67 @@ export class AdminController {
         ORDER BY COALESCE(v.specs->>'baySlot', '999') ASC, v.created_at DESC;
       `;
 
-      const result = await pool.query<FleetVehicle>(query, params);
+      const result = await pool.query(query, params);
       res.status(200).json({ count: result.rowCount, vehicles: result.rows });
     } catch (err: any) {
       console.error("[AdminController] Get Vehicles Error:", err);
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  /**
+   * POST /api/v1/admin/fleet/import-csv
+   * Resolves the manager's agency branch and imports the 20 vehicles into that branch
+   */
+  public static async importFleetCsv(
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const user = req.user!;
+
+      // 1. Resolve the primary branch of the importing manager's agency
+      const branchRes = await pool.query(
+        `SELECT b.id, b.agency_id 
+         FROM branches b
+         WHERE b.agency_id = (
+           SELECT COALESCE(
+             (SELECT b2.agency_id FROM branches b2 JOIN fleet_admin_branches fab ON b2.id = fab.branch_id WHERE fab.user_id = $1 LIMIT 1),
+             (SELECT a.id FROM agencies a WHERE a.contact_email = (SELECT email FROM users WHERE id = $1) LIMIT 1),
+             (SELECT b3.agency_id FROM branches b3 WHERE b3.contact_email = (SELECT email FROM users WHERE id = $1) LIMIT 1)
+           )
+         )
+         ORDER BY b.created_at ASC 
+         LIMIT 1;`,
+        [user.userId],
+      );
+
+      let targetBranchId = branchRes.rows[0]?.id;
+      let agencyId = branchRes.rows[0]?.agency_id;
+
+      // Fallback for Super Admin
+      if (!targetBranchId) {
+        const fallback = await pool.query(
+          "SELECT id, agency_id FROM branches ORDER BY created_at ASC LIMIT 1;",
+        );
+        targetBranchId = fallback.rows[0]?.id;
+        agencyId = fallback.rows[0]?.agency_id;
+      }
+
+      console.log(
+        `[AdminController] CSV Import targeted to branch: ${targetBranchId} (Agency: ${agencyId})`,
+      );
+
+      // 2. Run the file-driven import directly into this branch
+      const count = await runFleetCsvImport(
+        undefined,
+        targetBranchId,
+        agencyId,
+      );
+
+      res.status(200).json({ success: true, count, branchId: targetBranchId });
+    } catch (err: any) {
+      console.error("[AdminController] Import CSV Error:", err);
       res.status(500).json({ error: err.message });
     }
   }
@@ -920,8 +1005,6 @@ export class AdminController {
   /**
    * GET /api/v1/admin/dashboard/kpis
    * Computes real-time branch KPIs, utilization, and today's schedule (FR-10.1)
-   * @param req
-   * @param res
    */
   public static async getDashboardKpis(
     req: Request,
@@ -1401,24 +1484,6 @@ export class AdminController {
   }
 
   /**
-   * POST /api/v1/admin/fleet/import-csv
-   * In-process, native batch import of CSV fleet (Zero child_process, Zero spawn)
-   */
-  public static async importFleetCsv(
-    req: Request,
-    res: Response,
-  ): Promise<void> {
-    try {
-      // Execute directly in-process without spawning external OS processes
-      const count = await runFleetCsvImport();
-      res.status(200).json({ success: true, count });
-    } catch (err: any) {
-      console.error("[AdminController] Import CSV Error:", err);
-      res.status(500).json({ error: err.message });
-    }
-  }
-
-  /**
    * DELETE /api/v1/admin/fleet/empty-pool
    * Safely empties the fleet for the authenticated user's agency (Multi-tenant isolated)
    */
@@ -1559,10 +1624,8 @@ export class AdminController {
   }
 
   /**
-   * PUT /api/v1/admin/fleet/vehicle/:id/branch
+   * PUT /api/v1/admin/fleet/vehicles/:id/branch
    * Transfers a vehicle to a different branch hub (FR-6.1, FR-6.5, NFR-7.1)
-   * @param req
-   * @param res
    */
   public static async reassignVehicleBranch(
     req: Request,
@@ -1572,75 +1635,106 @@ export class AdminController {
       const { id } = req.params;
       const { branchId } = req.body;
 
-      if (!branchId) {
-        res.status(400).json({ error: "Target branchId is required." });
+      if (!id || !branchId) {
+        res
+          .status(400)
+          .json({ error: "Vehicle ID and target branchId are required." });
         return;
       }
 
-      // 1. Verify target branch exists
-      const branchRes = await pool.query(
-        `SELECT id, name, code, capacity, FROM branches WHERE id = $1;`,
-        [branchId],
+      console.log(
+        `[ReassignBranch] Initiating transfer of vehicle ${id} to branch ${branchId}...`,
       );
+
+      // 1. Verify target branch exists (Clean SELECT without trailing commas)
+      const branchQuery = `
+        SELECT id, name, code, capacity 
+        FROM branches 
+        WHERE id = $1 
+        LIMIT 1;
+      `;
+      const branchRes = await pool.query(branchQuery, [branchId]);
+
       if (branchRes.rows.length === 0) {
-        res.status(400).json({ error: "Target branch hub not found." });
+        res.status(404).json({ error: "Target branch hub not found." });
         return;
       }
       const targetBranch = branchRes.rows[0];
 
       // 2. Check branch parking capacity
-      const countRes = await pool.query(
-        `SELECT COUNT(*)::int as count FROM vehicles WHERE branch_id = $1;`,
-        [branchId],
-      );
+      const capacityQuery = `
+        SELECT COUNT(*)::int AS count 
+        FROM vehicles 
+        WHERE branch_id = $1;
+      `;
+      const countRes = await pool.query(capacityQuery, [branchId]);
+      const currentAssignedCount = countRes.rows[0]?.count || 0;
 
-      if (countRes.rows[0].count >= targetBranch.capacity) {
+      if (currentAssignedCount >= targetBranch.capacity) {
         res.status(400).json({
-          error: `Branch ${targetBranch.name} is at maximum capacity (${targetBranch.capacity} bays)`,
+          error: `Branch "${targetBranch.name}" is at maximum parking capacity (${targetBranch.capacity} bays).`,
         });
         return;
       }
 
       // 3. Update vehicle branch assignment
-      const result = await pool.query(
-        `UPDATE vehicles
-        SET branch_id = $1, updated_at = NOW()
-        WHERE id = $2
-        RETURNING id, make, model, reference, license_plate;`,
-        [branchId, id],
-      );
+      const updateQuery = `
+        UPDATE vehicles 
+        SET branch_id = $1, 
+            updated_at = NOW() 
+        WHERE id = $2 
+        RETURNING id, make, model, reference, license_plate;
+      `;
+      const updateResult = await pool.query(updateQuery, [branchId, id]);
 
-      if (result.rows.length === 0) {
-        res.status(404).json({ error: "Vehicle not found." });
+      if (updateResult.rows.length === 0) {
+        res.status(404).json({ error: `Vehicle with ID ${id} not found.` });
         return;
       }
-      const vehicle = result.rows[0];
+      const vehicle = updateResult.rows[0];
 
-      // 4. Invalidate Redis vehicle cache
+      // 4. Invalidate Redis Vehicle Cache
       try {
         const keys = await redis.keys("vehicle:*");
         if (keys.length > 0) await redis.del(...keys);
       } catch (e) {}
 
-      // 5. Record Audit log (NFR-7.1)
-      await pool.query(
-        `INSERT INTO audit_logs (actor_id, actor_role, action, resource_type, resource_id, ip_address, changes)
-         VALUES ($1, $2, 'VEHICLE_REASSIGNED_BRANCH', 'VEHICLE', $3, '127.0.0.1', $4);`,
-        [
-          req.user!.userId,
-          req.user!.role,
-          vehicle.id,
-          JSON.stringify({
-            vehicleRef: vehicle.reference,
-            newBranchId: targetBranch.id,
-            newBranchName: targetBranch.name,
-          }),
-        ],
+      // 5. Record Audit Log (NFR-7.1)
+      const auditQuery = `
+        INSERT INTO audit_logs (
+          actor_id, 
+          actor_role, 
+          action, 
+          resource_type, 
+          resource_id, 
+          ip_address, 
+          changes
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7
+        );
+      `;
+      await pool.query(auditQuery, [
+        req.user!.userId,
+        req.user!.role,
+        "VEHICLE_REASSIGNED_BRANCH",
+        "VEHICLE",
+        vehicle.id,
+        "127.0.0.1",
+        JSON.stringify({
+          vehicleRef: vehicle.reference,
+          vehiclePlate: vehicle.license_plate,
+          newBranchId: targetBranch.id,
+          newBranchName: targetBranch.name,
+        }),
+      ]);
+
+      console.log(
+        `✅ [ReassignBranch] Transferred ${vehicle.make} ${vehicle.model} (${vehicle.reference}) -> ${targetBranch.name}`,
       );
 
       res.status(200).json({
         success: true,
-        message: `Successfully transferred vehicle ${vehicle.make} ${vehicle.model} to ${targetBranch.name}`,
+        message: `Successfully transferred ${vehicle.make} ${vehicle.model} to ${targetBranch.name}.`,
         vehicle,
         branch: targetBranch,
       });

@@ -9,7 +9,7 @@ export class AutomotiveImageService {
   private static readonly BASE_URL =
     process.env.PUBLIC_API_URL || "http://localhost:3000";
 
-  /**
+  /**   
    * Generates a normalized model slug (e.g. "Kia Picanto" -> "kia-picanto")
    */
   public static getModelSlug(make: string, model: string): string {

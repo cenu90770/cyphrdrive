@@ -124,9 +124,11 @@ VALUES
 )
 ON CONFLICT (email) DO NOTHING;
 
--- 4. Assign Fleet Admin to Tunis-Carthage Airport Hub
+-- 4. Assign Admins & Managers to Primary Branch Hub
 INSERT INTO fleet_admin_branches (user_id, branch_id)
-VALUES ('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11')
+VALUES 
+('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'),
+('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a09', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11')
 ON CONFLICT (user_id, branch_id) DO NOTHING;
 
 -- 5. Seed Global Master Vehicle Catalog (OEM Repository)
