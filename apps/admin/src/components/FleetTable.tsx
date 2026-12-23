@@ -14,6 +14,7 @@ import { FleetVehicle, VehicleStatus } from '@cyphrdrive/contracts';
 interface TableProps {
   vehicles: FleetVehicle[];
   onSelectVehicle: (vehicle: FleetVehicle) => void;
+  onReassignVehicle?: (vehicle: FleetVehicle) => void;
 }
 
 // All columns except "Action" are sortable
@@ -28,11 +29,12 @@ type SortField =
   | 'firstReg' 
   | 'mileage' 
   | 'nextMaint' 
-  | 'status';
+  | 'status'
+  | 'branch';
 
 type SortDirection = 'asc' | 'desc';
 
-export const FleetTable: React.FC<TableProps> = ({ vehicles, onSelectVehicle }) => {
+export const FleetTable: React.FC<TableProps> = ({ vehicles, onSelectVehicle, onReassignVehicle }) => {
   const PAGE_SIZE = 14; // Matches wireframe (14 items per page)
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [sortField, setSortField] = useState<SortField | null>(null);
@@ -138,6 +140,10 @@ export const FleetTable: React.FC<TableProps> = ({ vehicles, onSelectVehicle }) 
         case 'status':
           aVal = (a.status || '').toLowerCase();
           bVal = (b.status || '').toLowerCase();
+          break;
+        case 'branch':
+          aVal = (a.branchName || '').toLowerCase();
+          bVal = (b.branchName || '').toLowerCase();
           break;
         default:
           return 0;
@@ -278,6 +284,16 @@ export const FleetTable: React.FC<TableProps> = ({ vehicles, onSelectVehicle }) 
               >
                 <div className="flex items-center">Status {renderSortIndicator('status')}</div>
               </th>
+              
+              {/* Location Hub */}
+              <th 
+                className="py-3 px-3 cursor-pointer hover:text-slate-800 transition"
+                onClick={() => handleSort('branch')}
+              >
+                <div className="flex items-center">Location Hub {renderSortIndicator('branch')}</div>
+              </th>
+
+              <th className="py-3 px-3">Action</th>
 
               {/* 12. Action (Unsorted) */}
               <th className="py-3 px-3">Action</th>
@@ -327,12 +343,28 @@ export const FleetTable: React.FC<TableProps> = ({ vehicles, onSelectVehicle }) 
                   <td className="py-3 px-3">
                     {getStatusBadge(v.status)}
                   </td>
+                  {/* Location Hub Tag */}
                   <td className="py-3 px-3">
+                    <span className="font-semibold text-slate-800 flex items-center whitespace-nowrap">
+                      <span className="w-2 h-2 rounded-full bg-purple-500 mr-1.5 flex-shrink-0" />
+                      {v.branchName || 'Main Hub'}
+                    </span>
+                  </td>
+                  {/* Actions */}
+                  <td className="py-3 px-3 whitespace-nowrap space-x-2">
                     <button
                       onClick={() => onSelectVehicle(v)}
                       className="text-blue-600 hover:text-blue-800 hover:underline font-semibold"
                     >
                       details
+                    </button>
+                    {/* Change Location Button */}
+                    <button
+                      onClick={() => onReassignVehicle?.(v)}
+                      className="text-[11px] font-bold text-slate-500 hover:text-purple-700 hover:underline"
+                      title="Transfer to another branch hub"
+                    >
+                      move
                     </button>
                   </td>
                   <td className="py-3 px-2 text-slate-400 cursor-pointer hover:text-slate-600">

@@ -12,8 +12,7 @@ import {
   Clock,
   ShieldCheck,
   User,
-  Car,
-  ChevronDown
+  Car
 } from 'lucide-react';
 import { FleetVehicle } from '@cyphrdrive/contracts';
 import { apiRequest } from '../lib/api';
@@ -40,15 +39,17 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
   onCancel,
   onBookingCompleted,
 }) => {
-  // 1. DYNAMIC VEHICLE SELECTION (Can start null or pre-filled)
   const [selectedVehicle, setSelectedVehicle] = useState<FleetVehicle | null>(initialVehicle || null);
-
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<any | null>(null);
 
   const [branches, setBranches] = useState<AgencyBranch[]>([]);
+
+  // 1. DYNAMIC BRANCH LOCATION IDS (Binds directly by branch UUID for 100% precision)
+  const [pickupBranchId, setPickupBranchId] = useState<string>('');
+  const [dropoffBranchId, setDropoffBranchId] = useState<string>('');
 
   // Dates & Times
   const defaultPickup = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -62,8 +63,6 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
   const [pickupTime, setPickupTime] = useState('10:00');
   const [dropoffDate, setDropoffDate] = useState(defaultDropoff);
   const [dropoffTime, setDropoffTime] = useState('10:00');
-  const [pickupLocation, setPickupLocation] = useState('Tunis-Carthage Airport Hub');
-  const [dropoffLocation, setDropoffLocation] = useState('Tunis-Carthage Airport Hub');
   const [extraOption, setExtraOption] = useState<'NONE' | 'GPS' | 'CHILD_SEAT' | 'FULL_PROTECTION'>('NONE');
   const [remarks, setRemarks] = useState('');
 
@@ -87,27 +86,39 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
   const [expiryDate, setExpiryDate] = useState('');
   const [cvc, setCvc] = useState('');
 
-  // Load branches
+  // 1. Load Agency Branches ONCE on mount (Never re-triggers on car selection)
   useEffect(() => {
     async function loadBranches() {
       try {
         const data = await apiRequest<{ branches: AgencyBranch[] }>('/admin/fleet/branches', {}, adminToken);
         if (data.branches && data.branches.length > 0) {
           setBranches(data.branches);
-          setPickupLocation(data.branches[0].name);
-          setDropoffLocation(data.branches[0].name);
         }
-      } catch (e: any) {
-        console.error('Error occured while loading branches.', e.message);
-        setBranches([]);
+      } catch (e) {
+        setBranches([
+          { id: '1', name: 'Tunis-Carthage Airport Hub', code: 'TUN-AIRPORT', city: 'Tunis' },
+          { id: '2', name: 'Sousse Marina Port Hub', code: 'SOUSSE-PORT', city: 'Sousse' },
+        ]);
       }
     }
     loadBranches();
   }, [adminToken]);
 
-  // ---------------------------------------------------------------------------
-  // REAL-TIME PRICING CALCULATION (Reacts when selectedVehicle changes)
-  // ---------------------------------------------------------------------------
+  // 2. Reactively synchronize pick-up & drop-off locations to vehicle's assigned branch
+  useEffect(() => {
+    if (selectedVehicle) {
+      const assignedId = selectedVehicle.branchId;
+      if (assignedId) {
+        setPickupBranchId(assignedId);
+        setDropoffBranchId(assignedId);
+      }
+    } else if (branches.length > 0 && !pickupBranchId) {
+      setPickupBranchId(branches[0].id);
+      setDropoffBranchId(branches[0].id);
+    }
+  }, [selectedVehicle, branches]);
+
+  // Pricing calculations
   const { rentalDays, baseRate, subtotal, extrasCost, totalAmount, depositAmount } = useMemo(() => {
     if (!selectedVehicle) {
       return { rentalDays: 0, baseRate: 0, subtotal: 0, extrasCost: 0, totalAmount: 0, depositAmount: 0 };
@@ -243,6 +254,10 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
     }
   };
 
+  // Resolve Branch Names for Display & Submission
+  const resolvedPickupBranch = branches.find((b) => b.id === pickupBranchId) || branches[0];
+  const resolvedDropoffBranch = branches.find((b) => b.id === dropoffBranchId) || branches[0];
+
   const handleSubmitBooking = async () => {
     if (!selectedVehicle) return;
     setLoading(true);
@@ -258,8 +273,10 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
             customer,
             pickupDate: `${pickupDate}T${pickupTime}:00.000Z`,
             dropoffDate: `${dropoffDate}T${dropoffTime}:00.000Z`,
-            pickupLocation,
-            dropoffLocation,
+            pickupLocation: resolvedPickupBranch?.name || 'Main Hub',
+            dropoffLocation: resolvedDropoffBranch?.name || 'Main Hub',
+            pickupBranchId,
+            dropoffBranchId,
             paymentMethod,
             paymentDetails: { cardholder, cardNumber, expiryDate },
             totalAmount: totalAmount.toString(),
@@ -288,7 +305,6 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
     '4. Check-out',
   ];
 
-  // List of vehicles that can be booked (prioritizing available status)
   const selectableCars = useMemo(() => {
     return availableVehicles.filter((v) => v.status === 'available');
   }, [availableVehicles]);
@@ -346,8 +362,8 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
                 <p><span className="text-slate-400">Duration:</span> <strong>{rentalDays} Rental Days</strong></p>
                 <p><span className="text-slate-400">Vehicle:</span> <strong>{selectedVehicle.brand} {selectedVehicle.model}</strong></p>
                 <p><span className="text-slate-400">Car Ref:</span> <strong>{selectedVehicle.ref}</strong></p>
-                <p className="pt-1"><span className="text-slate-400">Pick-up:</span> <strong>{pickupDate} ({pickupLocation})</strong></p>
-                <p><span className="text-slate-400">Drop-off:</span> <strong>{dropoffDate} ({dropoffLocation})</strong></p>
+                <p className="pt-1"><span className="text-slate-400">Pick-up:</span> <strong>{pickupDate} ({resolvedPickupBranch?.name})</strong></p>
+                <p><span className="text-slate-400">Drop-off:</span> <strong>{dropoffDate} ({resolvedDropoffBranch?.name})</strong></p>
               </div>
 
               <div className="md:col-span-3 space-y-1.5">
@@ -444,6 +460,13 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
                               const found = availableVehicles.find((v) => v.id === e.target.value);
                               if (found) {
                                 setSelectedVehicle(found);
+
+                                // Instantly bind to vehicle's home branch
+                                const assignedId = found.branchId;
+                                if (assignedId) {
+                                  setPickupBranchId(assignedId);
+                                  setDropoffBranchId(assignedId);
+                                }
                                 setErrorMessage(null);
                               }
                             }}
@@ -451,7 +474,7 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
                             <option value="" disabled>-- Select a vehicle from available fleet ({selectableCars.length} ready) --</option>
                             {selectableCars.map((v) => (
                               <option key={v.id} value={v.id}>
-                                🚗 {v.brand} {v.model} ({v.ref}) • {v.ratePerDay} • {v.licensePlate}
+                                🚗 {v.brand} {v.model} ({v.ref}) • {v.ratePerDay} • 📍 {v.branchName || 'Main Hub'}
                               </option>
                             ))}
                           </select>
@@ -497,16 +520,18 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
                       </div>
                     </div>
 
-                    {/* Locations */}
+                    {/* 100% Deterministic Branch Binding by UUID */}
                     <div className="grid grid-cols-3 items-center gap-2">
                       <label className="text-slate-600 font-medium">Pick-up Location</label>
                       <select 
-                        className="col-span-2 border border-slate-200 rounded-lg p-2 bg-white font-medium"
-                        value={pickupLocation}
-                        onChange={(e) => setPickupLocation(e.target.value)}
+                        className="col-span-2 border border-slate-200 rounded-lg p-2 bg-white font-bold text-slate-800"
+                        value={pickupBranchId}
+                        onChange={(e) => setPickupBranchId(e.target.value)}
                       >
                         {branches.map((b) => (
-                          <option key={b.id} value={b.name}>{b.name} ({b.city})</option>
+                          <option key={b.id} value={b.id}>
+                            📍 {b.name} ({b.city})
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -514,12 +539,14 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
                     <div className="grid grid-cols-3 items-center gap-2">
                       <label className="text-slate-600 font-medium">Drop-off Location</label>
                       <select 
-                        className="col-span-2 border border-slate-200 rounded-lg p-2 bg-white font-medium"
-                        value={dropoffLocation}
-                        onChange={(e) => setDropoffLocation(e.target.value)}
+                        className="col-span-2 border border-slate-200 rounded-lg p-2 bg-white font-bold text-slate-800"
+                        value={dropoffBranchId}
+                        onChange={(e) => setDropoffBranchId(e.target.value)}
                       >
                         {branches.map((b) => (
-                          <option key={b.id} value={b.name}>{b.name} ({b.city})</option>
+                          <option key={b.id} value={b.id}>
+                            📍 {b.name} ({b.city})
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -705,7 +732,7 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
                 )}
               </div>
 
-              {/* RIGHT STICKY DYNAMIC PRICING WIDGET */}
+              {/* RIGHT STICKY PRICING WIDGET */}
               <div className="lg:col-span-4 border border-slate-200 rounded-2xl p-6 bg-white shadow-sm space-y-4">
                 {selectedVehicle ? (
                   <>
@@ -775,12 +802,12 @@ export const AdminBookingWizard: React.FC<BookingWizardProps> = ({
                       <div>
                         <p className="font-bold text-slate-900">Pick-up</p>
                         <p>{pickupDate} ({pickupTime})</p>
-                        <p>{pickupLocation}</p>
+                        <p className="font-bold text-blue-700">📍 {resolvedPickupBranch?.name}</p>
                       </div>
                       <div>
                         <p className="font-bold text-slate-900">Drop-off</p>
                         <p>{dropoffDate} ({dropoffTime})</p>
-                        <p>{dropoffLocation}</p>
+                        <p className="font-bold text-blue-700">📍 {resolvedDropoffBranch?.name}</p>
                       </div>
                     </div>
                   </div>

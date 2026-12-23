@@ -18,6 +18,7 @@ import { FleetEmptyState } from './components/FleetEmptyState';
 import { BranchManagementView } from './components/BranchManagementView';
 import { AgencyRegisterPage } from './components/AgencyRegisterPage';
 import { EmptyFleetModal } from './components/EmptyFleetModal';
+import { ReassignBranchModal } from './components/ReassignBranchModal';
 import { apiRequest } from './lib/api';
 
 const TOKEN_STORAGE_KEY = 'cyphrdrive_admin_token';
@@ -53,6 +54,21 @@ export default function App() {
   const [isOnboarding, setIsOnboarding] = useState<boolean>(false);
   const [showFilterBar, setShowFilterBar] = useState<boolean>(true);
   const [isEmptyFleetModalOpen, setIsEmptyFleetModalOpen] = useState<boolean>(false);
+
+const [reassigningVehicle, setReassigningVehicle] = useState<FleetVehicle | null>(null);
+const [agencyBranches, setAgencyBranches] = useState<any[]>([]);
+
+// Fetch agency branches
+useEffect(() => {
+  async function loadBranches() {
+    if (!adminToken) return;
+    try {
+      const data = await apiRequest<{ branches: any[] }>('/admin/fleet/branches', {}, adminToken);
+      setAgencyBranches(data.branches || []);
+    } catch (e) {}
+  }
+  loadBranches();
+}, [adminToken]);
 
   // Live Data States
   const [vehicles, setVehicles] = useState<FleetVehicle[]>([]);
@@ -107,7 +123,7 @@ export default function App() {
         ref: v.specs?.vehicleRef || `SB${String(index + 2).padStart(3, '0')}`,
         brand: v.brand,
         model: v.model,
-        category: v.category || 'Compact', // <-- Map category
+        category: v.category || 'Compact',
         transmission: v.transmission,
         fuel: v.fuel,
         power: v.power,
@@ -118,6 +134,8 @@ export default function App() {
         ratePerDay: v.ratePerDay,
         image: v.image || undefined,
         licensePlate: v.license_plate,
+        branchId: v.branch_id,       // <-- Map assigned branch ID
+        branchName: v.branch_name,   // <-- Map assigned branch Name
         specs: v.specs,
         leasing: v.specs?.leasing,
         insurance: v.specs?.insurance,
@@ -150,11 +168,14 @@ export default function App() {
     if (isBookingWizardOpen) return ['Booking', 'New Booking'];
     if (activeTab === 'booking') return ['Booking', 'Overview'];
     if (activeTab === 'dashboard') return ['Dashboard'];
-    if (activeTab === 'fleet') {
-      if (isOnboarding) return ['Fleet', 'New Item'];
-      if (selectedVehicle) return ['Fleet', 'Vehicle Details'];
-      return ['Fleet', 'Overview'];
-    }
+    {/* VIEW: VEHICLE DETAILS */}
+    {activeTab === 'fleet' && selectedVehicle && !isOnboarding && !isBookingWizardOpen && (
+      <VehicleDetailsView 
+        vehicle={selectedVehicle} 
+        onBack={() => setSelectedVehicle(null)}
+        onReassignClick={() => setReassigningVehicle(selectedVehicle)}
+      />
+      )}
     return [activeTab.charAt(0).toUpperCase() + activeTab.slice(1)];
   };
   
@@ -395,7 +416,7 @@ export default function App() {
                       onResetFilters={() => setStatusFilter('all')}
                     />
                   ) : viewMode === 'table' ? (
-                    <FleetTable vehicles={filteredVehicles} onSelectVehicle={setSelectedVehicle} />
+                    <FleetTable vehicles={filteredVehicles} onSelectVehicle={setSelectedVehicle} onReassignVehicle={(v) => setReassigningVehicle(v)} />
                   ) : (
                     <FleetGrid 
                       vehicles={filteredVehicles} 
@@ -452,6 +473,20 @@ export default function App() {
               {activeTab === 'settings' && (
                 <BranchSettingsView adminToken={adminToken!} />
               )}
+
+              {/* Location Transfer Modal */}
+              {reassigningVehicle && (
+                <ReassignBranchModal
+                  vehicle={reassigningVehicle}
+                  branches={agencyBranches}
+                  adminToken={adminToken!}
+                  onClose={() => setReassigningVehicle(null)}
+                  onSuccess={() => {
+                    setReassigningVehicle(null);
+                    fetchFleetVehicles();
+                  }}
+                />
+                )}
             </>
           )}
         </main>
