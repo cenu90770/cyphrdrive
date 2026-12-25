@@ -232,24 +232,27 @@ app.get(
 );
 
 // --- AGENCY MANAGER BRANCH MANAGEMENT (EXCLUSIVELY ROLE-GATED) ---
+
+// Read network branches: Allowed for Fleet Admins, Agency Managers, and Super Admins
 app.get(
   "/api/v1/admin/branches/network",
   authenticateToken,
-  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER"]),
+  requireRole(["FLEET_ADMIN", "AGENCY_MANAGER", "SUPER_ADMIN"]),
   BranchController.getNetworkBranches,
 );
 
+// Creation and modification remain strictly for Agency Managers & Super Admins
 app.post(
   "/api/v1/admin/branches",
   authenticateToken,
-  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER"]),
+  requireRole(["AGENCY_MANAGER", "SUPER_ADMIN"]),
   BranchController.createBranch,
 );
 
 app.put(
   "/api/v1/admin/branches/:id",
   authenticateToken,
-  requireRole(["SUPER_ADMIN", "AGENCY_MANAGER"]),
+  requireRole(["AGENCY_MANAGER", "SUPER_ADMIN"]),
   BranchController.updateBranch,
 );
 

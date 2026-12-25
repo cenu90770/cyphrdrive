@@ -21,34 +21,32 @@ export class BranchController {
     return res.rows[0]?.agency_id || null;
   }
 
-  /**
+/**
    * GET /api/v1/admin/branches/network
-   * Returns only branches belonging to the authenticated manager's agency (Multi-Tenant)
+   * Returns branches for the authenticated user's agency with agency name (Multi-Tenant)
    */
-  public static async getNetworkBranches(
-    req: Request,
-    res: Response,
-  ): Promise<void> {
+  public static async getNetworkBranches(req: Request, res: Response): Promise<void> {
     try {
       const user = req.user!;
-      let agencyFilter = "";
+      let agencyFilter = '';
       const params: any[] = [];
 
-      // Agency Managers and Fleet Admins only see their own agency's branches
-      if (user.role !== "SUPER_ADMIN") {
-        const agencyId = await BranchController.resolveUserAgencyId(
-          user.userId,
-          user.agencyId,
-        );
+      // Agency Managers and Fleet Admins only see their agency's branches
+      if (user.role !== 'SUPER_ADMIN') {
+        const agencyId = await BranchController.resolveUserAgencyId(user.userId, user.agencyId);
         if (agencyId) {
           params.push(agencyId);
           agencyFilter = `WHERE b.agency_id = $${params.length}`;
         }
       }
 
+      // Join agencies table directly to retrieve the official company name
       const query = `
         SELECT 
           b.id,
+          b.agency_id as "agencyId",
+          COALESCE(a.name, 'Europcar Tunisia') as "agencyName",
+          COALESCE(a.code, 'EUROPCAR-TN') as "agencyCode",
           b.name,
           b.code,
           b.address,
@@ -66,43 +64,28 @@ export class BranchController {
           COUNT(DISTINCT CASE WHEN v.status = 'BOOKED' THEN v.id END)::int as booked_vehicles,
           COUNT(DISTINCT fab.user_id)::int as assigned_staff
         FROM branches b
+        LEFT JOIN agencies a ON b.agency_id = a.id
         LEFT JOIN vehicles v ON b.id = v.branch_id
         LEFT JOIN fleet_admin_branches fab ON b.id = fab.branch_id
         ${agencyFilter}
-        GROUP BY b.id
+        GROUP BY b.id, a.name, a.code
         ORDER BY b.created_at ASC;
       `;
 
-      // Resolve agency name
-      const agencyInfoRes = await pool.query(
-        `SELECT a.name 
-         FROM agencies a 
-         WHERE a.id = (
-           SELECT COALESCE(
-             (SELECT b2.agency_id FROM branches b2 JOIN fleet_admin_branches fab ON b2.id = fab.branch_id WHERE fab.user_id = $1 LIMIT 1),
-             (SELECT a2.id FROM agencies a2 WHERE a2.contact_email = (SELECT email FROM users WHERE id = $1) LIMIT 1),
-             (SELECT id FROM agencies LIMIT 1)
-           )
-         ) LIMIT 1;`,
-        [user.userId],
-      );
-      const agencyName = agencyInfoRes.rows[0]?.name || "n.a";
-
       const result = await pool.query(query, params);
+      const primaryAgencyName = result.rows[0]?.agencyName || 'Europcar Tunisia';
 
       res.status(200).json({
         count: result.rowCount,
-        agencyName,
+        agencyName: primaryAgencyName,
         branches: result.rows.map((row) => ({
           ...row,
-          utilizationPercent:
-            row.capacity > 0
-              ? Math.round((row.total_vehicles / row.capacity) * 100)
-              : 0,
+          agencyName: row.agencyName || primaryAgencyName,
+          utilizationPercent: row.capacity > 0 ? Math.round((row.total_vehicles / row.capacity) * 100) : 0,
         })),
       });
     } catch (err: any) {
-      console.error("[BranchController] Get Branches Error:", err);
+      console.error('[BranchController] Get Branches Error:', err);
       res.status(500).json({ error: err.message });
     }
   }

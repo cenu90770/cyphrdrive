@@ -36,18 +36,19 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ activeTab, userRole, onSe
     { id: 'booking', label: 'Booking', icon: KeyRound },
     { id: 'tracking', label: 'Live Tracking', icon: MapPin },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'branches', label: 'Branch Hubs', icon: Building2 }, // Available for all admins
   ];
 
   // Exclusively add Branch Management for Agency Managers  
-  const branchNavItem: NavItem = {
-    id: 'branches',
-    label: 'Hub Network',
-    icon: Building2
-  }
+  // const branchNavItem: NavItem = {
+  //   id: 'branches',
+  //   label: 'Hub Network',
+  //   icon: Building2
+  // }
 
-  if (isAgencyManager) {
-    baseNavItems.splice(1, 0, branchNavItem);
-  }
+  // if (isAgencyManager) {
+  //   baseNavItems.splice(1, 0, branchNavItem);
+  // }
 
   const navItems: NavItem[] = baseNavItems;
 

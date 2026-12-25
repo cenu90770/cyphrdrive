@@ -10,14 +10,15 @@ import {
   CheckCircle2, 
   X, 
   RefreshCw, 
-  SlidersHorizontal, 
-  Clock, 
-  Layers 
+  Layers,
+  Briefcase,
+  ShieldCheck
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
 export interface BranchData {
   id: string;
+  agencyName?: string;
   name: string;
   code: string;
   address: string;
@@ -37,32 +38,22 @@ export interface BranchData {
   operatingHours?: any;
 }
 
-// Helper: Derives uppercase clean code in real-time from name & city
-function deriveCodePreview(name: string, city: string): string {
-  if (!name.trim()) return '';
-  const keywords = name
-    .trim()
-    .replace(/[^a-zA-Z0-9\s]/g, '')
-    .split(/\s+/)
-    .filter((w) => !['hub', 'branch', 'office', 'station', 'the'].includes(w.toLowerCase()));
-
-  if (keywords.length >= 2) {
-    return `${keywords[0]}-${keywords[1]}`.toUpperCase().slice(0, 16);
-  } else if (keywords.length === 1) {
-    return city 
-      ? `${city.replace(/[^a-zA-Z0-9]/g, '')}-${keywords[0]}`.toUpperCase().slice(0, 16)
-      : keywords[0].toUpperCase().slice(0, 16);
-  }
-  return 'BRANCH-01';
+interface BranchViewProps {
+  adminToken: string;
+  userRole?: string;
+  user?: any;
 }
 
-export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminToken }) => {
+export const BranchManagementView: React.FC<BranchViewProps> = ({ adminToken, userRole, user }) => {
   const [branches, setBranches] = useState<BranchData[]>([]);
+  const [agencyName, setAgencyName] = useState<string>(user?.agencyName || 'Europcar Tunisia');
   const [loading, setLoading] = useState<boolean>(true);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
 
-  // New Branch Form State
+  const isAgencyManager = userRole === 'AGENCY_MANAGER' || userRole === 'SUPER_ADMIN';
+
+  // New Branch Form
   const [form, setForm] = useState({
     name: '',
     code: '',
@@ -70,7 +61,7 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
     city: 'Tunis',
     phone: '+216 71 ',
     email: '',
-    capacity: 20,
+    capacity: 50,
     latitude: 36.8520,
     longitude: 10.2280,
   });
@@ -78,12 +69,15 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
   const fetchBranches = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiRequest<{ branches: BranchData[] }>(
+      const data = await apiRequest<{ branches: BranchData[]; agencyName?: string }>(
         '/admin/branches/network',
         {},
         adminToken
       );
-      setBranches(data.branches);
+      setBranches(data.branches || []);
+      if (data.agencyName) {
+        setAgencyName(data.agencyName);
+      }
     } catch (err: any) {
       console.error('Failed to load branches:', err.message);
     } finally {
@@ -95,25 +89,13 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
     fetchBranches();
   }, [fetchBranches]);
 
-  const handleNameChange = (name: string) => {
-    const autoCode = deriveCodePreview(name, form.city);
-    setForm((prev) => ({
-      ...prev,
-      name,
-      code: autoCode,
-    }));
-  };
-
   const handleCreateBranch = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
       await apiRequest(
         '/admin/branches',
-        {
-          method: 'POST',
-          body: JSON.stringify(form),
-        },
+        { method: 'POST', body: JSON.stringify(form) },
         adminToken
       );
 
@@ -137,25 +119,34 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
     }
   };
 
-  // Compute Network Metrics
   const totalNetworkCapacity = branches.reduce((acc, b) => acc + b.capacity, 0);
   const totalNetworkVehicles = branches.reduce((acc, b) => acc + b.total_vehicles, 0);
   const networkAllocation = totalNetworkCapacity > 0 ? Math.round((totalNetworkVehicles / totalNetworkCapacity) * 100) : 0;
 
   return (
-    <div className="space-y-8">
-      {/* 1. Header with Role Badge & Actions */}
+    <div className="space-y-8 font-sans">
+      {/* 1. Header with Agency Name & Role Badge */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2.5">
             <h1 className="text-2xl font-black text-slate-900">Branch Management</h1>
-            <span className="px-2.5 py-0.5 bg-purple-100 text-purple-800 text-[10px] font-black rounded-md uppercase tracking-wider">
-              Agency Manager Exclusive
+            <span className={`px-2.5 py-0.5 text-[10px] font-black rounded-md uppercase tracking-wider ${
+              isAgencyManager ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
+            }`}>
+              {isAgencyManager ? 'Agency Manager' : 'Fleet Admin (View Mode)'}
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-0.5 font-medium">
-            Configure agency hub network, allocate parking capacity, and manage regional fleet distribution
-          </p>
+
+          {/* Prominent Agency Name Banner */}
+          <div className="flex items-center space-x-2 mt-1.5 text-xs text-slate-500 font-medium">
+            <span>Operating Agency:</span>
+            <span className="px-2.5 py-0.5 bg-white border border-slate-200 text-slate-900 font-extrabold rounded-lg shadow-2xs flex items-center">
+              <Building2 className="w-3.5 h-3.5 mr-1.5 text-purple-600" />
+              {agencyName}
+            </span>
+            <span className="text-slate-300">•</span>
+            <span>All Regional Station Hubs</span>
+          </div>
         </div>
 
         <div className="flex items-center space-x-3">
@@ -167,12 +158,15 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl flex items-center transition shadow-lg shadow-purple-500/20"
-          >
-            <Plus className="w-4 h-4 mr-1.5" /> Create New Branch
-          </button>
+          {/* Only Agency Managers and Super Admins can create new branches */}
+          {isAgencyManager && (
+            <button
+              onClick={() => setIsModalOpen(true)}
+              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl flex items-center transition shadow-lg shadow-purple-500/20"
+            >
+              <Plus className="w-4 h-4 mr-1.5" /> Create New Branch
+            </button>
+          )}
         </div>
       </div>
 
@@ -180,8 +174,12 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Active Agency Hubs</span>
-            <p className="text-3xl font-black text-slate-900 mt-2">{branches.length} <span className="text-xs font-normal text-slate-400">locations</span></p>
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+              {agencyName} Hubs
+            </span>
+            <p className="text-3xl font-black text-slate-900 mt-2">
+              {branches.length} <span className="text-xs font-normal text-slate-400">locations</span>
+            </p>
           </div>
           <div className="p-3 bg-purple-50 text-purple-600 rounded-2xl">
             <Building2 className="w-6 h-6 stroke-[1.8]" />
@@ -190,8 +188,10 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
 
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Network Bay Capacity</span>
-            <p className="text-3xl font-black text-slate-900 mt-2">{totalNetworkCapacity} <span className="text-xs font-normal text-slate-400">total slots</span></p>
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Parking Capacity</span>
+            <p className="text-3xl font-black text-slate-900 mt-2">
+              {totalNetworkCapacity} <span className="text-xs font-normal text-slate-400">bays</span>
+            </p>
           </div>
           <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl">
             <Layers className="w-6 h-6 stroke-[1.8]" />
@@ -201,7 +201,9 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Fleet Allocation Rate</span>
-            <p className="text-3xl font-black text-slate-900 mt-2">{networkAllocation}% <span className="text-xs font-normal text-slate-400">allocated</span></p>
+            <p className="text-3xl font-black text-slate-900 mt-2">
+              {networkAllocation}% <span className="text-xs font-normal text-slate-400">allocated</span>
+            </p>
           </div>
           <div className="p-3 bg-teal-50 text-teal-600 rounded-2xl">
             <Car className="w-6 h-6 stroke-[1.8]" />
@@ -214,15 +216,19 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
         {branches.map((b) => (
           <div key={b.id} className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-5 hover:shadow-md transition">
             
-            {/* Branch Header */}
+            {/* Branch Header with Agency Tag */}
             <div className="flex justify-between items-start">
               <div>
                 <div className="flex items-center space-x-2">
-                  <h3 className="text-base font-black text-slate-900">{b.name}</h3>
+                  <span className="px-2 py-0.5 bg-purple-50 text-purple-700 font-bold text-[10px] rounded flex items-center">
+                    <Briefcase className="w-3 h-3 mr-1" />
+                    {b.agencyName || agencyName}
+                  </span>
                   <span className="px-2 py-0.5 bg-slate-100 text-slate-700 font-mono text-[10px] font-bold rounded">
                     {b.code}
                   </span>
                 </div>
+                <h3 className="text-base font-black text-slate-900 mt-1">{b.name}</h3>
                 <p className="text-xs text-slate-400 flex items-center mt-1">
                   <MapPin className="w-3.5 h-3.5 mr-1 text-slate-400 flex-shrink-0" />
                   {b.address}, {b.city}
@@ -270,41 +276,78 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
               </div>
             </div>
 
-            {/* Footer / Controls */}
+            {/* Footer */}
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold">
               <span className="text-slate-400 flex items-center">
                 <Users className="w-3.5 h-3.5 mr-1.5 text-slate-400" />
-                {b.assigned_staff || 1} Fleet Administrators
+                {b.assigned_staff || 1} Assigned Administrators
               </span>
 
-              <div className="flex space-x-2">
+              {isAgencyManager && (
                 <button
                   onClick={() => alert(`Managing Staff for ${b.name}`)}
                   className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] transition"
                 >
                   Manage Staff
                 </button>
-              </div>
+              )}
             </div>
           </div>
         ))}
       </div>
 
-      {/* 4. Create Branch Modal */}
+      {/* Modal for Creating Branch (Agency Manager Only) */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl border border-slate-100 space-y-6 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl border border-slate-100 space-y-6">
             <div className="flex justify-between items-center border-b pb-3">
-              <h2 className="text-lg font-black text-slate-900">Add Agency Branch Hub</h2>
+              <div>
+                <h2 className="text-lg font-black text-slate-900">Add Agency Branch Hub</h2>
+                <p className="text-xs text-purple-700 font-bold mt-0.5">Agency: {agencyName}</p>
+              </div>
               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateBranch} className="space-y-4 text-xs">
-              {/* Branch Location */}
               <div>
-                <label className="block text-slate-600 font-bold mb-1">City & Coordinates Preset</label>
+                <label className="block text-slate-600 font-bold mb-1">Branch Name</label>
+                <input
+                  required
+                  placeholder="e.g. Djerba Midoun Hub"
+                  className="w-full border rounded-xl p-2.5 bg-slate-50 font-medium"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Branch Code</label>
+                  <input
+                    required
+                    placeholder="e.g. DJERBA-MIDOUN"
+                    className="w-full border rounded-xl p-2.5 bg-slate-50 font-mono font-bold uppercase"
+                    value={form.code}
+                    onChange={(e) => setForm({ ...form, code: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Bay Capacity</label>
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    className="w-full border rounded-xl p-2.5 bg-slate-50 font-bold"
+                    value={form.capacity}
+                    onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-600 font-bold mb-1">Address & City</label>
                 <div className="grid grid-cols-3 gap-2">
                   <input
                     required
@@ -313,75 +356,12 @@ export const BranchManagementView: React.FC<{ adminToken: string }> = ({ adminTo
                     value={form.address}
                     onChange={(e) => setForm({ ...form, address: e.target.value })}
                   />
-                  {/* City Preset with Auto-Geocoding */}
-                  <select
-                    className="border rounded-xl p-2.5 bg-white font-medium"
-                    value={form.city}
-                    onChange={(e) => {
-                      const city = e.target.value;
-                      const presets: Record<string, { lat: number; lon: number }> = {
-                        Tunis: { lat: 36.8520, lon: 10.2280 },
-                        Sousse: { lat: 35.8920, lon: 10.5982 },
-                        Djerba: { lat: 33.8075, lon: 10.9925 },
-                        Sfax: { lat: 34.7406, lon: 10.7603 },
-                        Monastir: { lat: 35.7643, lon: 10.8113 },
-                      };
-                      const coords = presets[city] || presets.Tunis;
-                      setForm({
-                        ...form,
-                        city,
-                        latitude: coords.lat,
-                        longitude: coords.lon,
-                      });
-                    }}
-                  >
-                    <option value="Tunis">Tunis</option>
-                    <option value="Sousse">Sousse</option>
-                    <option value="Djerba">Djerba</option>
-                    <option value="Sfax">Sfax</option>
-                    <option value="Monastir">Monastir</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Branch Name */}
-              <div>
-                <label className="block text-slate-600 font-bold mb-1">Branch Name</label>
-                <input
-                  required
-                  placeholder="e.g. Tunis-Airport Hub"
-                  className="w-full border rounded-xl p-2.5 bg-white font-medium focus:ring-2 focus:ring-purple-600 outline-none transition"
-                  value={form.name}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {/* Platform-Generated Branch Code (Read-Only) */}
-                <div>
-                  <label className="block text-slate-600 font-bold mb-1 flex items-center justify-between">
-                    <span>Branch Code</span>
-                    <span className="text-[9px] text-purple-700 bg-purple-100 font-extrabold px-1.5 py-0.2 rounded uppercase">
-                      Auto-Generated
-                    </span>
-                  </label>
-                  <div className="w-full border border-slate-200 rounded-xl p-2.5 bg-slate-50 font-mono font-bold text-slate-900 select-all flex items-center justify-between">
-                    <span className={form.code ? 'text-purple-700 font-black' : 'text-slate-400 font-normal text-xs'}>
-                      {form.code || 'Derived from name'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Branch Capacity */}
-                <div>
-                  <label className="block text-slate-600 font-bold mb-1">Capacity</label>
                   <input
                     required
-                    type="number"
-                    min="1"
-                    className="w-full border rounded-xl p-2.5 bg-white font-bold"
-                    value={form.capacity}
-                    onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
+                    placeholder="City"
+                    className="border rounded-xl p-2.5 bg-slate-50 font-medium"
+                    value={form.city}
+                    onChange={(e) => setForm({ ...form, city: e.target.value })}
                   />
                 </div>
               </div>

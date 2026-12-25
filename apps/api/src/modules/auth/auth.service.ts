@@ -48,6 +48,7 @@ export class AuthService {
       `SELECT 
         u.id, 
         u.email, 
+        u.password_hash,
         u.first_name, 
         u.last_name, 
         u.role, 

@@ -205,18 +205,13 @@ useEffect(() => {
         activeTab={activeTab} 
         userRole={currentUser?.role}
         onSelectTab={(tab) => {
-          // 1. Reset all modal/subview/wizard states when navigating away
+          // Reset all overlay/modal states when navigating
           setIsBookingWizardOpen(false);
           setIsOnboarding(false);
           setSelectedVehicle(null);
           setBookingVehicle(null);
 
-          // 2. Role guard for branch management
-          if (tab === 'branches' && currentUser?.role !== 'AGENCY_MANAGER' && currentUser?.role !== 'SUPER_ADMIN') {
-            setActiveTab('dashboard');
-            return;
-          }
-
+          // Navigate cleanly to the selected tab for both Fleet Admins & Agency Managers
           setActiveTab(tab);
         }} 
       />
@@ -463,10 +458,14 @@ useEffect(() => {
               {activeTab === 'analytics' && (
                 <AnalyticsReports adminToken={adminToken!} />
               )}
-
-              {/* TAB: BRANCH MANAGEMENT (AGENCY MANAGERS ONLY) */}
-              {activeTab === 'branches' && (currentUser?.role === 'AGENCY_MANAGER' || currentUser?.role === 'SUPER_ADMIN') && (
-                <BranchManagementView adminToken={adminToken!} />
+              
+              {/* VIEW: BRANCH MANAGEMENT HUB (Accessible to Fleet Admins & Agency Managers) */}
+              {activeTab === 'branches' && adminToken && (
+                <BranchManagementView 
+                  adminToken={adminToken}
+                  user={currentUser}
+                  userRole={currentUser?.role}
+                />
               )}
 
               {/* TAB: SETTINGS & CONFIGURATION */}
