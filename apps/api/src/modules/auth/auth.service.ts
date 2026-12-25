@@ -45,46 +45,58 @@ export class AuthService {
    */
   public static async login(email: string, password: string) {
     const res = await pool.query(
-      `SELECT u.*, array_remove(array_agg(fab.branch_id), NULL) as branch_ids
-      FROM users u
-      LEFT JOIN fleet_admin_branches fab ON u.id = fab.user_id
-      WHERE u.email = $1
-      GROUP BY u.id`,
+      `SELECT 
+        u.id, 
+        u.email, 
+        u.first_name, 
+        u.last_name, 
+        u.role, 
+        u.kyc_status,
+        COALESCE(
+          (SELECT a.name FROM agencies a JOIN branches b ON a.id = b.agency_id JOIN fleet_admin_branches fab ON b.id = fab.branch_id WHERE fab.user_id = u.id LIMIT 1),
+          (SELECT a.name FROM agencies a WHERE a.contact_email = u.email LIMIT 1),
+          'Europcar Tunisia'
+        ) as agency_name,
+        COALESCE(
+          (SELECT b.name FROM branches b JOIN fleet_admin_branches fab ON b.id = fab.branch_id WHERE fab.user_id = u.id LIMIT 1),
+          (SELECT b2.name FROM branches b2 WHERE b2.agency_id = (SELECT a.id FROM agencies a WHERE a.contact_email = u.email LIMIT 1) LIMIT 1),
+          'Tunis-Carthage Airport Hub'
+        ) as branch_name,
+        COALESCE(
+          (SELECT b.code FROM branches b JOIN fleet_admin_branches fab ON b.id = fab.branch_id WHERE fab.user_id = u.id LIMIT 1),
+          'TUN-AIRPORT'
+        ) as branch_code,
+        COALESCE(
+          (SELECT b.agency_id FROM branches b JOIN fleet_admin_branches fab ON b.id = fab.branch_id WHERE fab.user_id = u.id LIMIT 1),
+          (SELECT a.id FROM agencies a WHERE a.contact_email = u.email LIMIT 1)
+        ) as agency_id,
+        array_remove(array_agg(fab.branch_id), NULL) as branch_ids
+       FROM users u
+       LEFT JOIN fleet_admin_branches fab ON u.id = fab.user_id
+       WHERE u.email = $1
+       GROUP BY u.id;`,
       [email],
     );
 
     if (res.rows.length === 0) {
-      throw new Error("Invalid Email or password.");
+      throw new Error("Invalid email or password.");
     }
 
     const user = res.rows[0];
     const passwordValid = await argon2.verify(user.password_hash, password);
     if (!passwordValid) {
-      throw new Error("Invalid Email or password.");
+      throw new Error("Invalid email or password.");
     }
-
-    // Resolve 'agency_id' for multi-tenant isolation
-    const agencyLookup = await pool.query(
-      `
-      SELECT b.agency_id 
-      FROM branches b 
-      JOIN fleet_admin_branches fab ON b.id = fab.branch_id 
-      WHERE fab.user_id = $1 
-      LIMIT 1;`,
-      [user.id],
-    );
-
-    const agencyId = agencyLookup.rows[0]?.agency_id;
 
     const payload: AuthenticatedUser = {
       userId: user.id,
       email: user.email,
       role: user.role,
       branchIds: user.branch_ids || [],
-      agencyId,
+      agencyId: user.agency_id,
     };
 
-    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "1h" });
+    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
 
     return {
       accessToken,
@@ -96,6 +108,9 @@ export class AuthService {
         role: user.role,
         kycStatus: user.kyc_status,
         branches: user.branch_ids || [],
+        agencyName: user.agency_name,
+        branchName: user.branch_name,
+        branchCode: user.branch_code,
       },
     };
   }

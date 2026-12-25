@@ -73,10 +73,26 @@ export class BranchController {
         ORDER BY b.created_at ASC;
       `;
 
+      // Resolve agency name
+      const agencyInfoRes = await pool.query(
+        `SELECT a.name 
+         FROM agencies a 
+         WHERE a.id = (
+           SELECT COALESCE(
+             (SELECT b2.agency_id FROM branches b2 JOIN fleet_admin_branches fab ON b2.id = fab.branch_id WHERE fab.user_id = $1 LIMIT 1),
+             (SELECT a2.id FROM agencies a2 WHERE a2.contact_email = (SELECT email FROM users WHERE id = $1) LIMIT 1),
+             (SELECT id FROM agencies LIMIT 1)
+           )
+         ) LIMIT 1;`,
+        [user.userId],
+      );
+      const agencyName = agencyInfoRes.rows[0]?.name || "n.a";
+
       const result = await pool.query(query, params);
 
       res.status(200).json({
         count: result.rowCount,
+        agencyName,
         branches: result.rows.map((row) => ({
           ...row,
           utilizationPercent:
@@ -118,11 +134,9 @@ export class BranchController {
       } = req.body;
 
       if (!name || !address || !city || !phone || !email) {
-        res
-          .status(400)
-          .json({
-            error: "Name, address, city, phone, and email are required.",
-          });
+        res.status(400).json({
+          error: "Name, address, city, phone, and email are required.",
+        });
         return;
       }
 
