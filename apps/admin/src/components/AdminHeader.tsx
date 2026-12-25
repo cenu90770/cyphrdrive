@@ -30,22 +30,14 @@ export const AdminHeader: React.FC<HeaderProps> = ({
   const [unreadCount, setUnreadCount] = useState<number>(4);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   
-  // Default User State matching Wireframe Page 5 & Database Seed
-  // const [userProfile] = useState<UserProfile>({
-  //   name: 'Marcus Lindner',
-  //   email: 'fleet.admin@cyphrdrive.io',
-  //   role: 'FLEET_ADMIN',
-  //   branchName: 'Tunis-Carthage Airport Hub',
-  //   branchCode: 'TUN-AIRPORT',
-  // });
   const activeUserProfile: UserProfile = {
-    name: user ? `${user.firstName}${user.lastName}` : 'n.a.',
+    name: user ? `${user.firstName} ${user.lastName}` : 'n.a.',
     email: user ? user.email : 'n.a.',
     role: user ? user.role : 'n.a.',
-    branchName: user?.role === 'AGENCY_MANAGER' ? 'All Regional Hubs (Agency Network)' : 'n.a.',
-    branchCode: user?.role === 'AGENCY_MANAGER' ? 'HQ-BRANCH' : 'n.a.',
+    agencyName: user?.agencyName || 'n.a.',
+    branchName: user?.branchName || (user?.role === 'AGENCY_MANAGER' ? 'All Regional Hubs' : 'n.a.'),
+    branchCode: user?.branchCode || (user?.role === 'AGENCY_MANAGER' ? 'HQ-NETWORK' : 'n.a.'),
   };
-
   const headerRef = useRef<HTMLDivElement>(null);
 
   // Fetch Live Notifications from Backend
